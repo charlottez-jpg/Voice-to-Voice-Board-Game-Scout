@@ -6,7 +6,7 @@
 | Scripted demo checks | The fixture suite checks voice input through result synthesis, historical filters, tool routing, mismatched expansions, and offer uncertainty. Run `python scripts/run_demo_checks.py` on the built catalog. |
 | Live voice | A real microphone recording transcribed the two-player, cooperative, $30 request accurately. The cited results were Fox in the Forest Duet at $15.00 and Elder Sign at $27.96, both January 2020 catalog prices. Playback was confirmed in Streamlit after a WAV fix. |
 | Live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
-| ProofAgent | End-to-end scorecard pending. [Scenario draft](proofagent-scenarios.json) summarizes candidate checks for the course harness. |
+| ProofAgent | Six-turn scoring pass completed in Colab. The report files stay local. The [scenario plan](proofagent-scenarios.json) lists the remaining coverage checks. |
 
 ## Observed failures
 
@@ -17,6 +17,10 @@ A live reply had a placeholder WAV frame count that appeared to exceed the 15-se
 ### Retailer title variants and a rejected quote
 
 The live comparison rejected five retailer titles that added a leading article or store suffix. The answerer also combined separate catalog fields into an invalid quote, which triggered the fallback. The fixes normalize listing titles conservatively and use the retrieved title as identity evidence for a named current-offer request. The corrected replay matched five leads, retained the citation, and still disclosed price and stock uncertainty.
+
+### Oversized audio during the ProofAgent pass
+
+One long, generated prompt produced a clip that exceeded the application's 90-second input limit. The runner surfaced that rejection as an agent exception. The adapter now records the input rejection and returns the same validation message a user sees. A mocked audio test verifies the change without a second paid scoring pass.
 
 ## Run ProofAgent Harness
 

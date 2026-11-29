@@ -78,7 +78,16 @@ def run_voice_turn(message, root, client):
         response_format="wav",
         speed=1.1,
     )
-    transcript = transcribe(normalize_pcm_wav(clip.content), "proofagent_prompt.wav", client=client)
+    try:
+        transcript = transcribe(normalize_pcm_wav(clip.content), "proofagent_prompt.wav", client=client)
+    except (ValueError, VoiceServiceError) as error:
+        return {"answer": str(error)}, {
+            "input": message,
+            "transcript": None,
+            "speech_seconds": None,
+            "speech_status": "input_rejected" if isinstance(error, ValueError) else "transcription_failed",
+            "error": str(error),
+        }
     result = asyncio.run(run_assistant(transcript["text"], root))
     spoken_text = spoken_summary(result)
     try:
