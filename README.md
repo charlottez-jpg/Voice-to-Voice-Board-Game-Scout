@@ -1,0 +1,54 @@
+# Board Game Scout
+
+Board Game Scout is a voice-to-voice shopping assistant for board games. Speak or upload a game request, review the transcript, and get cited recommendations with an optional spoken summary. The catalog preview also supports keyword search and explicit filters without API keys.
+
+## Run locally
+
+Use Python 3.11 or 3.12 from the repository root.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/build_catalog.py
+python scripts/run_demo_checks.py
+python scripts/audit_catalog.py
+BOARD_GAMES_LIVE_ENABLED=0 python -m streamlit run streamlit_app.py
+```
+
+The build downloads [Amazon Product Dataset 2020](https://www.kaggle.com/datasets/promptcloud/amazon-product-dataset-2020) via KaggleHub. To use an existing download, run `python scripts/build_catalog.py --csv /path/to/amazon_products.csv`. The raw dataset, embeddings, and run logs are generated locally.
+
+To enable live voice, copy `.env.example` to `.env`, set `BOARD_GAMES_LIVE_ENABLED=1`, configure your OpenAI key, and load the environment before launching Streamlit. Brave is required for the live web follow-up. Use your shell or your secret manager for credentials. In Colab, use Colab Secrets.
+
+```bash
+set -a
+source .env
+set +a
+python -m streamlit run streamlit_app.py
+```
+
+Live transcription, model inference, synthesis, and web search may use paid API credits. Open the local Streamlit URL shown in your terminal. The source-only Colab copy is in [notebooks/Board_Game_Assistant_LangGraph.ipynb](notebooks/Board_Game_Assistant_LangGraph.ipynb).
+
+## How it works
+
+```mermaid
+flowchart TD
+    Voice["Microphone or audio upload"] --> ASR["Whisper transcription"]
+    ASR --> Router["LangGraph router and planner"]
+    Router --> Retrieve["MCP retrieval and optional web search"]
+    Retrieve --> Critic["Answerer and citation critic"]
+    Critic --> UI["Cited Streamlit result"]
+    Critic --> TTS["Short spoken reply"]
+```
+
+- The catalog build selects the Board Games category, deduplicates product IDs, preserves missing fields, and derives player range, cooperation, and base-game status from catalog excerpts. MiniLM embeddings index titles, features, and specifications in FAISS. Metadata filters enforce supported constraints before selecting the highest-ranked matches.
+- `mcp_server.py` exposes `rag.search` and `web.search` over stdio. Run `python mcp_server.py` from an MCP client after building the index. LangGraph discovers both tools at run time. The Brave adapter caches results and logs requests, responses, and source links locally.
+- Catalog prices come from January 2020. A matched web title or Amazon product ID is a source lead. Current price and stock require separate verification.
+- The answerer selects private document IDs and excerpts. The critic checks citation membership and supported constraints, allows a bounded revision, and falls back if it still cannot ground the answer.
+- [Prompt disclosure](prompts/README.md) maps the prompts to LangGraph nodes. [Evaluation status](evaluation/README.md) explains the tests and which evidence is still needed.
+
+## Demo
+
+1. Record “Find me a cooperative game for two players with a catalog price of thirty dollars or less.”
+2. Check the transcript and recommended titles, then play the spoken reply.
+3. Ask “Can I buy Fox in the Forest Duet now, and what does it cost?” Show the private and live tool calls, matched source leads, and the current-offer caveat.
