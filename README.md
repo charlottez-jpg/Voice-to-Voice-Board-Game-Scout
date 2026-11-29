@@ -49,6 +49,8 @@ flowchart TD
 
 ## Demo
 
+See [the timed run of show](DEMO.md) for the full rehearsal.
+
 1. Record “Find me a cooperative game for two players with a catalog price of thirty dollars or less.”
 2. Check the transcript and recommended titles, then play the spoken reply.
 3. Ask “Can I buy Fox in the Forest Duet now, and what does it cost?” Show the private and live tool calls, matched source leads, and the current-offer caveat.

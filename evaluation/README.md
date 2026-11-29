@@ -3,9 +3,10 @@
 | Check | Observed result |
 |---|---|
 | Catalog audit | 20 queries against 284 products. All 11 eligible named anchors ranked in the top three. The catalog had 118 usable player ranges and eight explicit cooperative records. |
-| Scripted demo checks | The fixture suite checks voice input through result synthesis, historical filters, tool routing, mismatched expansions, and offer uncertainty. Run `python scripts/run_demo_checks.py` on the built catalog. |
+| Scripted demo checks | [Recorded fixed checks](fixed_shopping_checks.json) used the 284-game Colab catalog. The suite checks voice discovery, named offer lookup, two wrong-edition titles, a zero-dollar budget, ambiguity, and oversized audio. The report records expected behavior, actual output, and tool traces. Run `python scripts/run_demo_checks.py` on the built catalog. |
 | Live voice | A real microphone recording transcribed the two-player, cooperative, $30 request accurately. The cited results were Fox in the Forest Duet at $15.00 and Elder Sign at $27.96, both January 2020 catalog prices. Playback was confirmed in Streamlit after a WAV fix. |
-| Live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
+| Fresh live MCP comparison | [Fresh provider trace](fresh_live_comparison.json). Both live tools ran, the critic passed, five leads matched the title, and the historical catalog record was cited. Current price and stock remained unverified. |
+| Original live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
 | ProofAgent | Six-turn scoring pass completed in Colab. The report files stay local. The [scenario plan](proofagent-scenarios.json) lists the remaining coverage checks. |
 
 ## Observed failures

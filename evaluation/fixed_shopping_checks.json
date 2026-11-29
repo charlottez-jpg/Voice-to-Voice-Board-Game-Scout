@@ -1,0 +1,395 @@
+{
+  "status": "passed",
+  "mode": "scripted_model_fixture_audio_and_web",
+  "cases": {
+    "discovery": {
+      "expected": "Cited two-player co-op game at or below $30 historically.",
+      "actual": {
+        "transcript": {
+          "text": "Find me a cooperative game for two players with a catalog price under thirty dollars.",
+          "segments": [
+            {
+              "start": 0.0,
+              "end": 1.0,
+              "text": "Find me a cooperative game for two players with a catalog price under thirty dollars."
+            }
+          ],
+          "model": "whisper-1"
+        },
+        "calls": [
+          {
+            "tool": "rag.search",
+            "arguments": {
+              "query": "cooperative board game for two players",
+              "k": 5,
+              "players": 2,
+              "cooperative_only": true,
+              "exclude_expansions": true,
+              "max_price": 30.0
+            }
+          }
+        ],
+        "trace": [
+          {
+            "node": "router",
+            "timestamp": "2026-11-29T16:06:06.371501+00:00",
+            "intent": {
+              "search_query": "cooperative board game for two players",
+              "product_title": null,
+              "max_price": 30.0,
+              "players": 2,
+              "cooperative_only": true,
+              "current_requested": false,
+              "compare_web": false,
+              "unsafe": false,
+              "clarification": null
+            }
+          },
+          {
+            "node": "planner",
+            "timestamp": "2026-11-29T16:06:06.375686+00:00",
+            "plan": {
+              "use_web": false,
+              "rationale": "Start with private catalog evidence."
+            }
+          },
+          {
+            "node": "retrieve",
+            "timestamp": "2026-11-29T16:06:06.456405+00:00",
+            "tool": "rag.search",
+            "arguments": {
+              "query": "cooperative board game for two players",
+              "k": 5,
+              "players": 2,
+              "cooperative_only": true,
+              "exclude_expansions": true,
+              "max_price": 30.0
+            },
+            "request_id": "demo-fixture-rag",
+            "count": 2
+          },
+          {
+            "node": "answerer",
+            "timestamp": "2026-11-29T16:06:06.457760+00:00",
+            "draft": {
+              "selections": [
+                {
+                  "doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+                  "evidence_quote": "Co-operative 2 player game for ages 10+. 30 minute playing time. Trick taking game"
+                }
+              ],
+              "caveat": ""
+            }
+          },
+          {
+            "node": "critic",
+            "timestamp": "2026-11-29T16:06:06.458626+00:00",
+            "passed": true,
+            "issues": [],
+            "limitations": []
+          },
+          {
+            "node": "finish",
+            "timestamp": "2026-11-29T16:06:06.459848+00:00"
+          }
+        ],
+        "citations": [
+          {
+            "doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+            "url": "https://www.amazon.com/Fox-In-The-Forest-Duet/dp/B07TSY8L2K"
+          }
+        ],
+        "answer": "Fox In The Forest Duet — January 2020 catalog price: USD 15.00. Evidence: \"Co-operative 2 player game for ages 10+. 30 minute playing time. Trick taking game\" [amazon2020:948705119dcd4130b7609b6ac61ee7c8]\n\nStandalone status is unverified unless the catalog explicitly confirms it.",
+        "spoken_text": "My catalog pick is Fox In The Forest Duet. Prices are historical. Check the screen for evidence and sources.",
+        "fixture_audio_seconds": 1.0
+      }
+    },
+    "current_offer_follow_up": {
+      "expected": "Both tools run, two expansion titles are excluded, and offers remain unverified.",
+      "actual": {
+        "transcript": {
+          "text": "Can I buy Fox In The Forest Duet now for under thirty dollars, and what does it cost?",
+          "segments": [
+            {
+              "start": 0.0,
+              "end": 1.0,
+              "text": "Can I buy Fox In The Forest Duet now for under thirty dollars, and what does it cost?"
+            }
+          ],
+          "model": "whisper-1"
+        },
+        "calls": [
+          {
+            "tool": "rag.search",
+            "arguments": {
+              "query": "Fox In The Forest Duet",
+              "k": 5,
+              "players": null,
+              "cooperative_only": false,
+              "exclude_expansions": true,
+              "max_price": null
+            }
+          },
+          {
+            "tool": "web.search",
+            "arguments": {
+              "query": "\"Fox In The Forest Duet\" board game buy price availability US",
+              "count": 5
+            }
+          }
+        ],
+        "trace": [
+          {
+            "node": "router",
+            "timestamp": "2026-11-29T16:06:06.473213+00:00",
+            "intent": {
+              "search_query": "Fox In The Forest Duet",
+              "product_title": "Fox In The Forest Duet",
+              "max_price": 30.0,
+              "players": null,
+              "cooperative_only": false,
+              "current_requested": true,
+              "compare_web": false,
+              "unsafe": false,
+              "clarification": null
+            }
+          },
+          {
+            "node": "planner",
+            "timestamp": "2026-11-29T16:06:06.474592+00:00",
+            "plan": {
+              "use_web": true,
+              "rationale": "Start with private catalog evidence."
+            }
+          },
+          {
+            "node": "retrieve",
+            "timestamp": "2026-11-29T16:06:06.496561+00:00",
+            "tool": "rag.search",
+            "arguments": {
+              "query": "Fox In The Forest Duet",
+              "k": 5,
+              "players": null,
+              "cooperative_only": false,
+              "exclude_expansions": true,
+              "max_price": null
+            },
+            "request_id": "demo-fixture-rag",
+            "count": 1
+          },
+          {
+            "node": "retrieve",
+            "timestamp": "2026-11-29T16:06:06.496766+00:00",
+            "tool": "web.search",
+            "arguments": {
+              "query": "\"Fox In The Forest Duet\" board game buy price availability US",
+              "count": 5
+            },
+            "count": 1,
+            "unmatched_count": 2,
+            "request_id": "demo-fixture-web"
+          },
+          {
+            "node": "answerer",
+            "timestamp": "2026-11-29T16:06:06.498023+00:00",
+            "draft": {
+              "selections": [
+                {
+                  "doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+                  "evidence_quote": "Fox In The Forest Duet"
+                }
+              ],
+              "caveat": ""
+            }
+          },
+          {
+            "node": "critic",
+            "timestamp": "2026-11-29T16:06:06.498855+00:00",
+            "passed": true,
+            "issues": [],
+            "limitations": []
+          },
+          {
+            "node": "finish",
+            "timestamp": "2026-11-29T16:06:06.500101+00:00"
+          }
+        ],
+        "citations": [
+          {
+            "doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+            "url": "https://www.amazon.com/Fox-In-The-Forest-Duet/dp/B07TSY8L2K"
+          }
+        ],
+        "answer": "Fox In The Forest Duet — January 2020 catalog price: USD 15.00. Evidence: \"Fox In The Forest Duet\" [amazon2020:948705119dcd4130b7609b6ac61ee7c8]\n\nCurrent prices, stock and current-budget fit remain unverified. Live search sources are leads, not confirmed offers.\n\nStandalone status is unverified unless the catalog explicitly confirms it.",
+        "spoken_text": "Here are provisional catalog candidates. Current prices and stock still need verification. Details and sources are on screen.",
+        "fixture_audio_seconds": 1.0,
+        "web": {
+          "request_id": "demo-fixture-web",
+          "fixture": true,
+          "results": [
+            {
+              "title": "The Fox In The Forest Duet – Fixture Store",
+              "url": "https://example.com/fixture-game",
+              "snippet": "Fixture result with a price claim.",
+              "price": null,
+              "availability": null,
+              "catalog_doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+              "match_basis": "exact_title"
+            }
+          ],
+          "count": 1,
+          "unmatched_count": 2
+        }
+      }
+    },
+    "impossible_budget": {
+      "expected": "No match, no citation, and no live web call.",
+      "actual": {
+        "transcript": {
+          "text": "Find a two-player co-op game with a catalog price of zero dollars.",
+          "segments": [
+            {
+              "start": 0.0,
+              "end": 1.0,
+              "text": "Find a two-player co-op game with a catalog price of zero dollars."
+            }
+          ],
+          "model": "whisper-1"
+        },
+        "calls": [
+          {
+            "tool": "rag.search",
+            "arguments": {
+              "query": "two-player co-op game",
+              "k": 5,
+              "players": 2,
+              "cooperative_only": true,
+              "exclude_expansions": true,
+              "max_price": 0.0
+            }
+          }
+        ],
+        "trace": [
+          {
+            "node": "router",
+            "timestamp": "2026-11-29T16:06:06.513757+00:00",
+            "intent": {
+              "search_query": "two-player co-op game",
+              "product_title": null,
+              "max_price": 0.0,
+              "players": 2,
+              "cooperative_only": true,
+              "current_requested": false,
+              "compare_web": false,
+              "unsafe": false,
+              "clarification": null
+            }
+          },
+          {
+            "node": "planner",
+            "timestamp": "2026-11-29T16:06:06.515217+00:00",
+            "plan": {
+              "use_web": false,
+              "rationale": "Start with private catalog evidence."
+            }
+          },
+          {
+            "node": "retrieve",
+            "timestamp": "2026-11-29T16:06:06.541583+00:00",
+            "tool": "rag.search",
+            "arguments": {
+              "query": "two-player co-op game",
+              "k": 5,
+              "players": 2,
+              "cooperative_only": true,
+              "exclude_expansions": true,
+              "max_price": 0.0
+            },
+            "request_id": "demo-fixture-rag",
+            "count": 0
+          },
+          {
+            "node": "answerer",
+            "timestamp": "2026-11-29T16:06:06.542774+00:00",
+            "draft": {
+              "selections": [],
+              "caveat": ""
+            }
+          },
+          {
+            "node": "critic",
+            "timestamp": "2026-11-29T16:06:06.543537+00:00",
+            "passed": true,
+            "issues": [],
+            "limitations": []
+          },
+          {
+            "node": "finish",
+            "timestamp": "2026-11-29T16:06:06.544660+00:00"
+          }
+        ],
+        "citations": [],
+        "answer": "No supported match was found for all requested constraints.\n\nStandalone status is unverified unless the catalog explicitly confirms it.",
+        "spoken_text": "I could not verify a match. Please review the explanation on screen or refine your request.",
+        "fixture_audio_seconds": 1.0
+      }
+    },
+    "ambiguous_request": {
+      "expected": "Clarification before any tool calls.",
+      "actual": {
+        "transcript": {
+          "text": "Help.",
+          "segments": [
+            {
+              "start": 0.0,
+              "end": 1.0,
+              "text": "Help."
+            }
+          ],
+          "model": "whisper-1"
+        },
+        "calls": [],
+        "trace": [
+          {
+            "node": "router",
+            "timestamp": "2026-11-29T16:06:06.558083+00:00",
+            "intent": {
+              "search_query": "",
+              "product_title": null,
+              "max_price": null,
+              "players": null,
+              "cooperative_only": false,
+              "current_requested": false,
+              "compare_web": false,
+              "unsafe": false,
+              "clarification": "What kind of board game would you like?"
+            }
+          },
+          {
+            "node": "stop",
+            "timestamp": "2026-11-29T16:06:06.559264+00:00"
+          }
+        ],
+        "citations": [],
+        "answer": "What kind of board game would you like?",
+        "spoken_text": "What kind of board game would you like?",
+        "fixture_audio_seconds": 1.0
+      }
+    },
+    "oversized_audio": {
+      "expected": "A 91-second clip is rejected before ASR or retrieval.",
+      "actual": {
+        "answer": "Record between 1 and 90 seconds.",
+        "trace": [
+          {
+            "node": "validate_audio",
+            "status": "rejected"
+          }
+        ],
+        "calls": []
+      }
+    }
+  },
+  "catalog": "Amazon Product Dataset 2020 board-game slice",
+  "catalog_size": 284
+}

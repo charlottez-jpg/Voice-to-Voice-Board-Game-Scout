@@ -14,13 +14,13 @@ from voice_helpers import spoken_summary, synthesize, transcribe
 DEMO_DISCOVERY = "Find me a cooperative game for two players with a catalog price under thirty dollars."
 
 
-def demo_fixture_wav():
+def demo_fixture_wav(seconds=1):
     data = io.BytesIO()
     with wave.open(data, "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(16000)
-        audio.writeframes(b"\0" * 32000)
+        audio.writeframes(b"\0" * (32000 * seconds))
     return data.getvalue()
 
 
@@ -73,10 +73,13 @@ async def run_demo_fixture(request, intent, catalog_search, title=None):
             return {"request_id": "demo-fixture-rag", "results": rows, "count": len(rows)}
         if name != "web.search" or title is None:
             raise AssertionError(f"Unexpected tool call: {name}")
+        retailer_title = title if title.casefold().startswith("the ") else f"The {title}"
         rows = [
             {"title": f"{title}: Expansion", "url": "https://example.com/fixture-expansion",
              "snippet": "Fixture listing for an expansion.", "price": 17.0, "availability": "in stock"},
-            {"title": f"{title} | Fixture Store", "url": "https://example.com/fixture-game",
+            {"title": f"{title} – Expansion", "url": "https://example.com/fixture-dashed-expansion",
+             "snippet": "Fixture listing for an expansion.", "price": 19.0, "availability": "in stock"},
+            {"title": f"{retailer_title} – Fixture Store", "url": "https://example.com/fixture-game",
              "snippet": "Fixture result with a price claim.", "price": 45.0, "availability": "in stock"},
         ]
         return {"request_id": "demo-fixture-web", "fixture": True, "results": rows, "count": len(rows)}
@@ -126,24 +129,64 @@ async def verify_final_demo(catalog_search, project):
     assert current_report["calls"][0]["arguments"]["max_price"] is None
     assert f'"{title}"' in current_report["calls"][1]["arguments"]["query"]
     assert current["critique"]["passed"] and current["citations"][0]["doc_id"] == selected
-    assert current["web"]["count"] == 1 and current["web"]["unmatched_count"] == 1
+    assert current["web"]["count"] == 1 and current["web"]["unmatched_count"] == 2
     lead = current["web"]["results"][0]
     assert lead["catalog_doc_id"] == selected and lead["match_basis"] == "exact_title"
     assert lead["price"] is None and lead["availability"] is None
     assert "Current prices, stock and current-budget fit remain unverified" in current["answer"]
     assert "still need verification" in current_report["spoken_text"]
     current_report["web"] = current["web"]
+
+    empty, empty_report = await run_demo_fixture(
+        "Find a two-player co-op game with a catalog price of zero dollars.",
+        Intent(search_query="two-player co-op game", max_price=0, players=2, cooperative_only=True),
+        catalog_search,
+    )
+    assert [call["tool"] for call in empty_report["calls"]] == ["rag.search"]
+    assert empty["private"]["results"] == []
+    assert not empty["citations"] and "No supported match" in empty["answer"]
+
+    clarification = "What kind of board game would you like?"
+    ambiguous, ambiguous_report = await run_demo_fixture(
+        "Help.", Intent(search_query="", clarification=clarification), catalog_search,
+    )
+    assert ambiguous["answer"] == clarification
+    assert not ambiguous_report["calls"] and not ambiguous["citations"]
+    assert [entry["node"] for entry in ambiguous["trace"]] == ["router", "stop"]
+
+    try:
+        transcribe(demo_fixture_wav(seconds=91), "oversized.wav", client=SimpleNamespace())
+    except ValueError as error:
+        assert str(error) == "Record between 1 and 90 seconds."
+        oversized_report = {
+            "answer": str(error), "trace": [{"node": "validate_audio", "status": "rejected"}], "calls": [],
+        }
+    else:
+        raise AssertionError("A 91-second recording must stop before transcription.")
+
     report = {
         "status": "passed",
         "mode": "scripted_model_fixture_audio_and_web",
-        "discovery": discover_report,
-        "current_offer_follow_up": current_report,
+        "cases": {
+            "discovery": {"expected": "Cited two-player co-op game at or below $30 historically.",
+                          "actual": discover_report},
+            "current_offer_follow_up": {
+                "expected": "Both tools run, two expansion titles are excluded, and offers remain unverified.",
+                "actual": current_report,
+            },
+            "impossible_budget": {"expected": "No match, no citation, and no live web call.",
+                                  "actual": empty_report},
+            "ambiguous_request": {"expected": "Clarification before any tool calls.",
+                                  "actual": ambiguous_report},
+            "oversized_audio": {"expected": "A 91-second clip is rejected before ASR or retrieval.",
+                                "actual": oversized_report},
+        },
     }
     path = project / "evaluation" / "demo_fixture_checks.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(report, indent=2))
-    print("Demo fixtures passed: voice input to spoken answer, historical constraints, "
-          "product-specific web routing, expansion rejection, and offer uncertainty.")
+    print("Demo fixtures passed: discovery, current offers and edition mismatch, "
+          "impossible budget, clarification, and oversized audio.")
     print("Selected title:", title)
 
 
