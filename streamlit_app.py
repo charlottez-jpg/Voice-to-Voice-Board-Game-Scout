@@ -3,8 +3,12 @@
 import asyncio
 import json
 import os
+from base64 import b64encode
+from html import escape
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import httpx
 import pandas as pd
 import streamlit as st
 
@@ -13,6 +17,7 @@ from voice_helpers import comparison_rows, safe_url, spoken_summary, synthesize,
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
 RESULT_KEYS = ("result", "speech", "speech_error")
+PHOTO_HOSTS = {"images-na.ssl-images-amazon.com", "m.media-amazon.com"}
 REPORTS = {
     "Fixed scenario results": "fixed_shopping_checks.json",
     "Fresh live comparison": "fresh_live_comparison.json",
@@ -46,6 +51,18 @@ STYLE = """
     overflow-wrap: anywhere;
 }
 [class*="st-key-scout_card_"] [data-testid="stMarkdownContainer"] strong { color: #176a50; }
+.scout-cover {
+    align-items: center;
+    background: #f5f6f0;
+    border-radius: 10px;
+    display: flex;
+    height: 174px;
+    justify-content: center;
+    margin: 0;
+    padding: .7rem;
+}
+.scout-cover img { height: 100%; max-width: 100%; object-fit: contain; }
+.scout-cover span { color: #405650; font-size: .85rem; }
 [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
     background: #116a5e !important;
     border-color: #116a5e !important;
@@ -77,14 +94,51 @@ def reset_search():
         st.session_state.pop(key, None)
 
 
+def catalog_photo(doc_id, photos):
+    url = safe_url(photos.get(doc_id))
+    if url:
+        parsed = urlsplit(url)
+        if parsed.hostname in PHOTO_HOSTS and parsed.path.startswith("/images/I/"):
+            return url
+    return None
+
+
+@st.cache_data(ttl=300, max_entries=128, show_spinner=False)
+def fetch_catalog_photo(url):
+    if not url:
+        return None
+    content = bytearray()
+    try:
+        with httpx.stream("GET", url, timeout=3, follow_redirects=False) as response:
+            response.raise_for_status()
+            if not response.headers.get("content-type", "").lower().startswith("image/jpeg"):
+                return None
+            for chunk in response.iter_bytes():
+                if len(content) + len(chunk) > 1_000_000:
+                    return None
+                content.extend(chunk)
+    except (httpx.HTTPError, ImportError):
+        return None
+    return bytes(content) if content.startswith(b"\xff\xd8") else None
+
+
 def render_product_cards(rows, products):
     sources = {row["doc_id"]: row.get("source_url") for row in products}
+    photo_path = ROOT / "catalog_photos.json"
+    photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
     with st.container(key="scout_results"):
         st.caption("Catalog prices are from January 2020.")
         for offset in range(0, len(rows), 2):
             columns = st.columns(2)
             for index, row in enumerate(rows[offset:offset + 2], start=offset):
                 with columns[index - offset], st.container(border=True, key=f"scout_card_{index}"):
+                    photo = fetch_catalog_photo(catalog_photo(row["Document ID"], photos))
+                    cover = (
+                        f'<img src="data:image/jpeg;base64,{b64encode(photo).decode("ascii")}" '
+                        f'alt="{escape(row["Game"], quote=True)} product photo">'
+                        if photo else "<span>Photo unavailable</span>"
+                    )
+                    st.html(f'<figure class="scout-cover">{cover}</figure>')
                     st.text(row["Game"])
                     price = row["Catalog price (Jan 2020, USD)"]
                     st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
