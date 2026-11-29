@@ -1,22 +1,138 @@
-import os,json,asyncio
+"""Streamlit storefront for the Board Game Scout catalog and voice assistant."""
+
+import asyncio
+import json
+import os
 from pathlib import Path
+
 import pandas as pd
 import streamlit as st
-from graph_workflow import run_assistant
-from voice_helpers import transcribe,synthesize,spoken_summary,safe_url,comparison_rows
 
-ROOT=Path(os.getenv("BOARD_GAMES_ROOT",Path(__file__).resolve().parent))
+from graph_workflow import run_assistant
+from voice_helpers import comparison_rows, safe_url, spoken_summary, synthesize, transcribe
+
+ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
+RESULT_KEYS = ("result", "speech", "speech_error")
+REPORTS = {
+    "Fixed scenario results": "fixed_shopping_checks.json",
+    "Fresh live comparison": "fresh_live_comparison.json",
+    "Demo fixture checks": "demo_fixture_checks.json",
+    "MCP integration": "clean_runtime_recheck.json",
+    "LangGraph regression": "langgraph_regression.json",
+    "Voice UI checks": "voice_ui_checks.json",
+}
+
+STYLE = """
+<style>
+.stApp { background: #f5f6f0; }
+[data-testid="stHeader"] { background: #f5f6f0; }
+[data-testid="stMainBlockContainer"] { max-width: 1120px; padding-top: 2.8rem; }
+.st-key-scout_intro {
+    border-left: 5px solid #12746a;
+    padding: .15rem 0 .25rem 1.05rem;
+    margin: .1rem 0 1.15rem;
+}
+.st-key-scout_intro h1 { color: #153530; font-size: clamp(2rem, 4.7vw, 3.7rem); line-height: 1.02; }
+.st-key-scout_intro p { color: #405650; font-size: 1.08rem; margin: .15rem 0 0; }
+.st-key-scout_search, .st-key-scout_answer, [class*="st-key-scout_card_"] {
+    background: #fff;
+    border-radius: 16px;
+}
+[class*="st-key-scout_card_"] [data-testid="stText"] {
+    color: #153530;
+    font-size: 1.1rem;
+    font-weight: 700;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+[class*="st-key-scout_card_"] [data-testid="stMarkdownContainer"] strong { color: #176a50; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+    background: #116a5e !important;
+    border-color: #116a5e !important;
+    color: #fff !important;
+    font-weight: 650;
+}
+[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stBaseButton-primaryFormSubmit"]:hover { background: #0d554b !important; }
+[role="tab"][aria-selected="true"] { color: #116a5e; }
+@media (max-width: 630px) {
+    [data-testid="stMainBlockContainer"] { padding: 1.9rem 1rem 3rem; }
+    .st-key-scout_results [data-testid="stHorizontalBlock"],
+    .st-key-scout_search [data-testid="stHorizontalBlock"] { flex-direction: column; gap: .5rem; }
+    .st-key-scout_results [data-testid="stColumn"],
+    .st-key-scout_search [data-testid="stColumn"] { width: 100% !important; flex: 1 1 auto !important; }
+}
+</style>
+"""
+
+
+def clear_results():
+    for key in RESULT_KEYS:
+        st.session_state.pop(key, None)
+
+
+def reset_search():
+    clear_results()
+    for key in ("query", "asr", "recording", "upload", "audio_source", "submitted_request"):
+        st.session_state.pop(key, None)
+
+
+def render_product_cards(rows, products):
+    sources = {row["doc_id"]: row.get("source_url") for row in products}
+    with st.container(key="scout_results"):
+        st.caption("Catalog prices are from January 2020.")
+        for offset in range(0, len(rows), 2):
+            columns = st.columns(2)
+            for index, row in enumerate(rows[offset:offset + 2], start=offset):
+                with columns[index - offset], st.container(border=True, key=f"scout_card_{index}"):
+                    st.text(row["Game"])
+                    price = row["Catalog price (Jan 2020, USD)"]
+                    st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
+                    players = row["Players"]
+                    facts = [f"{players} players" if players != "Unknown" else "Player count unverified"]
+                    if row["Cooperative"] == "Supported":
+                        facts.append("Cooperative play")
+                    st.caption(" · ".join(facts))
+                    url = safe_url(sources.get(row["Document ID"]))
+                    if url:
+                        st.link_button("View listing", url)
+
+
+def render_catalog_sources(rows):
+    for row in rows:
+        st.text(row["title"])
+        seen = set()
+        for item in row.get("attribute_evidence", []):
+            quote = item["quote"]
+            if quote not in seen:
+                st.text(quote)
+                seen.add(quote)
+        st.caption(row["doc_id"])
+        url = safe_url(row.get("source_url"))
+        if url:
+            st.link_button("View catalog listing", url)
+    if rows:
+        st.caption("Standalone status is unverified where the catalog is missing evidence.")
 
 
 def render_catalog_preview():
-    st.subheader("Search the catalog")
-    st.caption("Use the filters for player count, cooperation, and January 2020 budget. Search words rank the filtered matches.")
-    with st.form("catalog_search"):
-        query = st.text_input("Game name or keywords", max_chars=300, placeholder="Cooperative strategy game")
-        players = st.number_input("Players", min_value=1, max_value=99, value=None, step=1)
-        budget = st.number_input("Maximum historical price (USD)", min_value=0.0, value=None, step=1.0)
-        cooperative = st.checkbox("Require evidence of cooperative play")
-        submitted = st.form_submit_button("Search catalog", type="primary")
+    with st.container(border=True, key="scout_search"):
+        st.caption("Catalog preview")
+        with st.form("catalog_search", border=False):
+            search_field, search_button = st.columns([4, 1], vertical_alignment="bottom")
+            with search_field:
+                query = st.text_input(
+                    "Search board games", max_chars=300, placeholder="Search board games",
+                    label_visibility="collapsed",
+                )
+            with search_button:
+                submitted = st.form_submit_button("Search catalog", type="primary", width="stretch")
+            players_column, budget_column = st.columns(2)
+            with players_column:
+                players = st.number_input("Players", min_value=1, max_value=99, value=None, step=1)
+            with budget_column:
+                budget = st.number_input("Max catalog price (USD)", min_value=0.0, value=None, step=1.0)
+            cooperative = st.checkbox("Cooperative games only")
 
     if submitted:
         st.session_state.pop("catalog_result", None)
@@ -28,57 +144,43 @@ def render_catalog_preview():
 
                 with st.spinner("Searching the catalog…"):
                     result = search_catalog(query.strip(), max_price=budget, players=players,
-                                            cooperative_only=cooperative, k=5,
-                                            exclude_expansions=True)
+                                            cooperative_only=cooperative, k=5, exclude_expansions=True)
                 st.session_state["catalog_result"] = result
+                st.session_state["catalog_query"] = query.strip()
             except Exception:
-                st.error("Catalog search failed. Run the catalog, index, and MCP setup cells in Colab and try again.")
+                st.error("Catalog search failed. Build the catalog and index, then try again.")
 
     result = st.session_state.get("catalog_result")
     if result is None:
         return
     rows = result["results"]
+    st.subheader("Catalog results")
+    st.caption(f"Search: {st.session_state.get('catalog_query', '')}")
     if not rows:
-        st.info("No catalog records meet the selected filters.")
+        st.info("No catalog games match these filters. Try another search or adjust the filters.")
         return
-    st.subheader("Catalog matches")
     display_rows = comparison_rows({"private": {"results": rows}})
     for row in display_rows:
         row.pop("Selected")
-    st.dataframe(display_rows, hide_index=True, width="stretch")
-    st.caption("Unverified standalone status means the catalog does not confirm whether a base game is needed.")
-    with st.expander("Catalog evidence", expanded=True):
-        for row in rows:
-            st.text(row["title"])
-            st.code(row["doc_id"], language=None)
-            for item in row["attribute_evidence"]:
-                st.text(item["quote"])
-            url = safe_url(row["source_url"])
-            if url:
-                st.link_button("Open source listing", url)
-    st.caption(f'Retrieval ID {result["request_id"]}')
+    render_product_cards(display_rows, rows)
+    compare_tab, sources_tab = st.tabs(["Compare", "Sources"])
+    with compare_tab:
+        st.dataframe(display_rows, hide_index=True, width="stretch")
+    with sources_tab:
+        render_catalog_sources(rows)
+        st.caption(f'Retrieval ID {result["request_id"]}')
 
 
 def render_evaluation():
     with st.expander("Evaluation evidence"):
-        found=False
-        for filename in [
-            "clean_runtime_recheck.json", "langgraph_regression.json", "voice_ui_checks.json",
-            "demo_fixture_checks.json", "fixed_shopping_checks.json", "fresh_live_comparison.json",
-        ]:
-            path=ROOT/"evaluation"/filename
-            if path.is_file():
-                found=True
-                st.caption(filename)
-                st.json(json.loads(path.read_text()))
+        reports = {
+            label: ROOT / "evaluation" / name
+            for label, name in REPORTS.items()
+            if (ROOT / "evaluation" / name).is_file()
+        }
         audit = ROOT / "evaluation" / "catalog_coverage_audit.csv"
-        if audit.is_file():
-            found = True
-            st.caption("Catalog retrieval audit")
-            st.dataframe(pd.read_csv(audit), hide_index=True, width="stretch")
         scorecard = ROOT / "evaluation" / "proofagent-scorecard.json"
         if scorecard.is_file():
-            found = True
             score = json.loads(scorecard.read_text())
             st.caption(
                 f"Local ProofAgent scorecard: {score['final_score']}/10 ({score['certification']}) "
@@ -86,122 +188,151 @@ def render_evaluation():
             )
             if score.get("warnings"):
                 st.caption("See the local scorecard for run warnings and coverage limits.")
-        if not found:
+        if reports:
+            label = st.selectbox("Choose a report", list(reports))
+            st.json(json.loads(reports[label].read_text()), expanded=False)
+        if audit.is_file():
+            st.caption("Catalog retrieval audit")
+            st.dataframe(pd.read_csv(audit), hide_index=True, width="stretch")
+        if not reports and not audit.is_file() and not scorecard.is_file():
             st.caption("Run the project checks to generate evaluation evidence.")
 
 
-st.set_page_config(page_title="Board Game Scout",page_icon="🎲",layout="wide")
-st.title("🎲 Board Game Scout")
-st.caption("Tell us who is playing. See the evidence behind every pick.")
-st.info("Catalog prices are from January 2020. Live search results are leads, not verified offers.")
-live_ready = os.getenv("BOARD_GAMES_LIVE_ENABLED") != "0" and bool(os.getenv("OPENAI_API_KEY"))
-if not live_ready:
-    st.info("Catalog preview mode")
-    render_catalog_preview()
-    render_evaluation()
-    st.stop()
-
-with st.sidebar:
-    st.subheader("Your session")
-    spoken=st.toggle("Spoken response",value=True,key="spoken")
-    compare=st.checkbox("Also compare with web sources",key="compare")
-    st.caption("Audio playback uses an AI-generated voice.")
-    st.caption("Live search also needs BRAVE_SEARCH_API_KEY. Keys stay on the server.")
-    if st.button("Clear session",key="clear"):
-        for key in ["result","speech","speech_error","asr","query"]:
-            st.session_state.pop(key,None)
-        st.rerun()
-
-left,right=st.columns([1,1])
-with left:
-    st.subheader("1 · Speak or upload")
-    recording=st.audio_input("Record your request",sample_rate=16000,key="recording")
-    upload=st.file_uploader("Or upload audio",type=["wav","mp3","m4a","ogg","flac","webm"],key="upload")
-    st.caption("Selecting Transcribe sends the chosen audio to OpenAI. Audio is held in session memory.")
-    if st.button("Transcribe",disabled=not (recording or upload),key="transcribe"):
-        if recording and upload:
-            st.warning("Choose a recording or an uploaded file, then try again.")
+def render_recording():
+    with st.expander("Use your voice"):
+        source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source")
+        if source == "Record":
+            chosen = st.audio_input("Record your request", sample_rate=16000, key="recording")
         else:
-            chosen=recording or upload
+            chosen = st.file_uploader("Upload audio", type=["wav", "mp3", "m4a", "ogg", "flac", "webm"],
+                                      key="upload")
+        st.caption("Transcribe sends your audio to OpenAI.")
+        if st.button("Transcribe", disabled=chosen is None, key="transcribe"):
             try:
                 with st.spinner("Transcribing…"):
-                    transcript=transcribe(chosen.getvalue(),chosen.name)
-                st.session_state["asr"]=transcript
-                st.session_state["query"]=transcript["text"]
+                    transcript = transcribe(chosen.getvalue(), chosen.name)
+                clear_results()
+                st.session_state.pop("submitted_request", None)
+                st.session_state["asr"] = transcript
+                st.session_state["query"] = transcript["text"]
             except Exception as error:
-                st.error(str(error) if isinstance(error,ValueError) else
-                         "Transcription did not finish. Try another recording or use text.")
-with right:
-    st.subheader("2 · Review your request")
-    request=st.text_area("Transcript or typed request",key="query",height=140,
-        placeholder="A cooperative game for two players under $30")
-    st.caption("You can correct the transcript before searching.")
-    if st.button("Find games",type="primary",disabled=not request.strip(),key="search"):
-        for key in ["result","speech","speech_error"]:
-            st.session_state.pop(key,None)
-        try:
-            task=request.strip()
-            if compare:
-                task+=" Also compare with live web sources; treat search snippets as unverified leads."
-            with st.spinner("Finding candidates and checking their evidence…"):
-                result=asyncio.run(run_assistant(task,ROOT))
-            st.session_state["result"]=result
-            if spoken:
-                try:
-                    st.session_state["speech"]=synthesize(spoken_summary(result))
-                except Exception:
-                    st.session_state["speech_error"]="Spoken playback is unavailable; your text result is complete."
-        except Exception:
-            st.error("The request could not finish. Check API credentials, quota, and backend setup, then retry.")
+                st.error(str(error) if isinstance(error, ValueError) else
+                         "Transcription did not finish. Try another recording or type your search.")
 
-if st.session_state.get("asr"):
-    with st.expander("Speech transcript and timestamps"):
-        st.write(st.session_state["asr"]["text"])
-        if st.session_state["asr"]["segments"]:
-            st.dataframe(st.session_state["asr"]["segments"],hide_index=True)
 
-result=st.session_state.get("result")
-if result:
-    st.divider()
-    st.subheader("Recommendation")
-    st.write(result["answer"])
-    if st.session_state.get("speech_error"):
-        st.warning(st.session_state["speech_error"])
-    if st.session_state.get("speech"):
-        speech=st.session_state["speech"]
-        st.audio(speech["audio"],format="audio/wav")
-        st.caption(f"AI-generated voice · {speech['duration']:.1f} seconds")
-        with st.expander("Spoken summary"):
-            st.write(speech["text"])
-    rows=comparison_rows(result)
-    if rows:
-        st.subheader("Compare retrieved candidates")
-        st.caption("Selected marks the critic-approved recommendations; other rows are retrieved candidates.")
-        st.dataframe(rows,hide_index=True,width="stretch")
-    st.subheader("Evidence and citations")
-    for cite in result.get("citations",[]):
-        st.code(cite["doc_id"],language=None)
-        url=safe_url(cite.get("url"))
-        if url:
-            st.link_button("Open catalog source",url)
-    live=result.get("web",{})
+def render_live_search():
+    with st.container(border=True, key="scout_search"):
+        render_recording()
+        request = st.text_area(
+            "Search board games", key="query", height=85,
+            placeholder="Try: a cooperative game for two players under $30",
+        )
+        if st.session_state.get("asr"):
+            st.caption("Transcript ready. You can edit it before searching.")
+        with st.popover("Search options"):
+            spoken = st.toggle("Spoken response", value=True, key="spoken")
+            compare = st.checkbox("Also compare with web sources", key="compare")
+            if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
+                st.caption("Web comparison requires a Brave Search key.")
+            st.button("Clear search", key="clear", on_click=reset_search)
+        if st.button("Find games", type="primary", disabled=not request.strip(), key="search"):
+            clear_results()
+            st.session_state["submitted_request"] = request.strip()
+            try:
+                task = request.strip()
+                if compare:
+                    task += " Also compare with live web sources; treat search snippets as unverified leads."
+                with st.spinner("Finding games and checking their evidence…"):
+                    result = asyncio.run(run_assistant(task, ROOT))
+                st.session_state["result"] = result
+                if spoken:
+                    try:
+                        st.session_state["speech"] = synthesize(spoken_summary(result))
+                    except Exception:
+                        st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
+            except Exception:
+                st.error("The search couldn’t finish. Check your API credentials and try again.")
+
+
+def render_live_sources(result):
+    cited = {cite["doc_id"] for cite in result.get("citations", [])}
+    private = result.get("private", {}).get("results", [])
+    render_catalog_sources([row for row in private if row["doc_id"] in cited])
+    private_ids = {row["doc_id"] for row in private}
+    for cite in result.get("citations", []):
+        if cite["doc_id"] not in private_ids:
+            st.caption(cite["doc_id"])
+            url = safe_url(cite.get("url"))
+            if url:
+                st.link_button("View catalog listing", url)
+    live = result.get("web", {})
     if live.get("results"):
-        with st.expander("Live search sources · offers remain unverified",expanded=True):
-            for row in live["results"]:
-                url=safe_url(row.get("url"))
-                if url:
-                    st.link_button(row.get("title") or "Search source",url)
-                st.write(row.get("snippet",""))
+        st.markdown("**Web leads**")
+        st.caption("Current prices and stock remain unverified.")
+        for row in live["results"]:
+            url = safe_url(row.get("url"))
+            if url:
+                st.link_button(row.get("title") or "View web source", url)
+            st.text(row.get("snippet", ""))
     elif live.get("error"):
         st.warning("Live search was unavailable. Current offers remain unverified.")
     elif live.get("unmatched_count"):
         st.info("Web results did not match the catalog title or product ID.")
-    with st.expander("Agent execution log",expanded=True):
-        events=[{k:e.get(k) for k in ["node","tool","status","count","timestamp"]} for e in result["trace"]]
-        st.dataframe(events,hide_index=True,width="stretch")
-        st.json({"intent":result.get("intent"),"plan":result.get("plan"),
-                 "critic":result.get("critique"),"run_id":result.get("run_id")})
-    st.download_button("Download this run report",json.dumps(result,indent=2),
-                       file_name="board_game_run.json",mime="application/json",key="download")
+
+
+def render_live_results(result):
+    st.subheader("Search results")
+    st.caption(st.session_state.get("submitted_request", ""))
+    rows = comparison_rows(result)
+    top_rows = [row for row in rows if row["Selected"]]
+    if top_rows:
+        render_product_cards(top_rows, result.get("private", {}).get("results", []))
+
+    with st.container(border=True, key="scout_answer"):
+        st.markdown("**Scout’s recommendation**")
+        st.write(result["answer"])
+        if st.session_state.get("speech_error"):
+            st.warning(st.session_state["speech_error"])
+        if st.session_state.get("speech"):
+            speech = st.session_state["speech"]
+            st.audio(speech["audio"], format="audio/wav")
+            st.caption(f"AI-generated voice · {speech['duration']:.1f} seconds")
+            with st.expander("Spoken summary"):
+                st.write(speech["text"])
+
+    compare_tab, sources_tab, trace_tab = st.tabs(["Compare", "Sources", "Agent trace"])
+    with compare_tab:
+        if rows:
+            st.dataframe(rows, hide_index=True, width="stretch")
+        else:
+            st.caption("No catalog candidates to compare.")
+    with sources_tab:
+        render_live_sources(result)
+    with trace_tab:
+        events = [{k: e.get(k) for k in ("node", "tool", "status", "count", "timestamp")}
+                  for e in result["trace"]]
+        st.dataframe(events, hide_index=True, width="stretch")
+        with st.expander("Run details"):
+            st.json({key: result.get(key) for key in ("intent", "plan", "critique", "run_id")})
+            transcript = st.session_state.get("asr")
+            if transcript and transcript["segments"]:
+                st.dataframe(transcript["segments"], hide_index=True)
+        st.download_button("Download run report", json.dumps(result, indent=2),
+                           file_name="board_game_run.json", mime="application/json", key="download")
+
+
+st.set_page_config(page_title="Board Game Scout", layout="wide")
+st.markdown(STYLE, unsafe_allow_html=True)
+with st.container(key="scout_intro"):
+    st.title("Board Game Scout")
+    st.write("Find a game for your table.")
+
+live_ready = os.getenv("BOARD_GAMES_LIVE_ENABLED") != "0" and bool(os.getenv("OPENAI_API_KEY"))
+if live_ready:
+    render_live_search()
+    if st.session_state.get("result"):
+        render_live_results(st.session_state["result"])
+else:
+    render_catalog_preview()
 
 render_evaluation()
