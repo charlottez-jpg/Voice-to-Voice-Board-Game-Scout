@@ -62,7 +62,10 @@ def render_catalog_preview():
 def render_evaluation():
     with st.expander("Evaluation evidence"):
         found=False
-        for filename in ["clean_runtime_recheck.json","langgraph_regression.json","voice_ui_checks.json","demo_fixture_checks.json"]:
+        for filename in [
+            "clean_runtime_recheck.json", "langgraph_regression.json", "voice_ui_checks.json",
+            "demo_fixture_checks.json", "fixed_shopping_checks.json", "fresh_live_comparison.json",
+        ]:
             path=ROOT/"evaluation"/filename
             if path.is_file():
                 found=True
@@ -73,9 +76,18 @@ def render_evaluation():
             found = True
             st.caption("Catalog retrieval audit")
             st.dataframe(pd.read_csv(audit), hide_index=True, width="stretch")
+        scorecard = ROOT / "evaluation" / "proofagent-scorecard.json"
+        if scorecard.is_file():
+            found = True
+            score = json.loads(scorecard.read_text())
+            st.caption(
+                f"Local ProofAgent scorecard: {score['final_score']}/10 ({score['certification']}) "
+                f"across {len(score['transcript'])} scored turns."
+            )
+            if score.get("warnings"):
+                st.caption("See the local scorecard for run warnings and coverage limits.")
         if not found:
-            st.caption("Run the notebook checks to generate evaluation evidence.")
-        st.caption("ProofAgent evaluation is pending.")
+            st.caption("Run the project checks to generate evaluation evidence.")
 
 
 st.set_page_config(page_title="Board Game Scout",page_icon="🎲",layout="wide")
