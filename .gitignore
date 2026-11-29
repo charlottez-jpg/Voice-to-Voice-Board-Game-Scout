@@ -12,3 +12,6 @@ evaluation/graph_run_*.json
 evaluation/demo_fixture_checks.json
 evaluation/filtered_retrieval_smoke.json
 evaluation/catalog_coverage_audit.csv
+evaluation/proofagent-scorecard.json
+evaluation/proofagent-scorecard.md
+evaluation/proofagent-voice-trace.json

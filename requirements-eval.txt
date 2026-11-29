@@ -1,0 +1,2 @@
+proofagent-harness==0.14.0
+mcp>=1.20,<2

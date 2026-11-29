@@ -45,7 +45,7 @@ flowchart TD
 - `mcp_server.py` exposes `rag.search` and `web.search` over stdio. Run `python mcp_server.py` from an MCP client after building the index. LangGraph discovers both tools at run time. The Brave adapter caches results and logs requests, responses, and source links locally.
 - Catalog prices come from January 2020. A matched web title or Amazon product ID is a source lead. Current price and stock require separate verification.
 - The answerer selects private document IDs and excerpts. The critic checks citation membership and supported constraints, allows a bounded revision, and falls back if it still cannot ground the answer.
-- [Prompt disclosure](prompts/README.md) maps the prompts to LangGraph nodes. [Evaluation status](evaluation/README.md) explains the tests and which evidence is still needed.
+- [Prompt disclosure](prompts/README.md) maps the prompts to LangGraph nodes. [Evaluation](evaluation/README.md) documents the observed tests and the official ProofAgent runner.
 
 ## Demo
 

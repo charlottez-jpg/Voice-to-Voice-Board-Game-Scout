@@ -17,3 +17,22 @@ A live reply had a placeholder WAV frame count that appeared to exceed the 15-se
 ### Retailer title variants and a rejected quote
 
 The live comparison rejected five retailer titles that added a leading article or store suffix. The answerer also combined separate catalog fields into an invalid quote, which triggered the fallback. The fixes normalize listing titles conservatively and use the retrieved title as identity evidence for a named current-offer request. The corrected replay matched five leads, retained the citation, and still disclosed price and stock uncertainty.
+
+## Run ProofAgent Harness
+
+Install the pinned [ProofAgent Harness](https://www.proofagent.ai/harness/docs) in the project virtual environment after installing the app requirements.
+
+```bash
+python -m pip install -r requirements-eval.txt
+python scripts/run_proofagent.py
+```
+
+The default command validates the harness install and configuration without model calls. Build the catalog, load OpenAI and Brave credentials from the environment, and pass `--live` when ready to use provider credits.
+
+```bash
+python scripts/run_proofagent.py --live
+```
+
+The harness plans six turns using [the evaluation configuration](proofagent_config.json). The adapter synthesizes test audio, transcribes it with the app's ASR helper, runs the production LangGraph workflow with MCP, and synthesizes the spoken answer. It gives jurors the app's prompts, discovered tool schemas, actual tool calls, and retrieved evidence. The companion voice trace records the ASR text and output duration for each completed turn. Use [the scenario plan](proofagent-scenarios.json) to check coverage against the generated transcript.
+
+The harness writes `proofagent-scorecard.json`, `proofagent-scorecard.md`, and `proofagent-voice-trace.json` under `evaluation/`. Reports stay in the run environment. The OpenAI and Brave providers receive the synthetic test requests needed to execute the workflow. This short scoring pass is an initial evaluation sample. The live microphone and fixture checks are documented above.
