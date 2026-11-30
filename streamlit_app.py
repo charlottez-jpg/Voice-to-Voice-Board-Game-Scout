@@ -28,6 +28,10 @@ REPORTS = {
     "Voice UI checks": "voice_ui_checks.json",
 }
 
+QUICK_QUERIES = {
+    "Two-player co-op": "Find a cooperative game for two players with a catalog price under $30.",
+    "Check a live offer": "Can I buy Elder Sign now, and what is the current price?",
+}
 SEARCH_TILES = {
     "catalog": "Catalog",
     "retailers": "Retailers",
@@ -46,20 +50,46 @@ SEARCH_STATUS = {
 
 STYLE = """
 <style>
-.stApp { background: #f5f6f0; }
-[data-testid="stHeader"] { background: #f5f6f0; }
-[data-testid="stMainBlockContainer"] { max-width: 1120px; padding-top: 2.8rem; }
-.st-key-scout_intro {
-    border-left: 5px solid #12746a;
-    padding: .15rem 0 .25rem 1.05rem;
-    margin: .1rem 0 1.15rem;
+.stApp { background: #eee8da; }
+[data-testid="stHeader"] { background: #eee8da; }
+[data-testid="stMainBlockContainer"] { max-width: 1080px; padding-top: 2.75rem; }
+.scout-hero {
+    display: grid; grid-template-columns: .94fr 1.06fr; min-height: 17rem;
+    overflow: hidden; border-radius: 19px; background: #172e26; color: #fff6e6;
+    box-shadow: 0 7px 0 #bcac945c; isolation: isolate;
 }
-.st-key-scout_intro h1 { color: #153530; font-size: clamp(2rem, 4.7vw, 3.7rem); line-height: 1.02; }
-.st-key-scout_intro p { color: #405650; font-size: 1.08rem; margin: .15rem 0 0; }
+.scout-hero-copy {
+    position: relative; z-index: 1; align-content: center; padding: clamp(1.5rem, 4vw, 3rem);
+}
+.scout-hero h1 {
+    font: 700 clamp(2.8rem, 5.9vw, 5rem)/.92 Georgia, serif;
+    letter-spacing: -.065em; color: #fff2da; padding: 0; margin: 0 0 .9rem; text-wrap: balance;
+}
+.scout-hero p {
+    max-width: 27ch; margin: 0; color: #e7dbc3;
+    font-size: clamp(.99rem, 1.7vw, 1.12rem); line-height: 1.5;
+}
+.scout-hero-art {
+    position: relative; min-height: 100%; margin: 0;
+    background:
+        radial-gradient(circle at 62% 51%, #ec8f49 0 9%, transparent 9.5%),
+        radial-gradient(circle at 43% 68%, #96aa85 0 5%, transparent 5.5%),
+        repeating-linear-gradient(-28deg, #344a3d 0 22px, #57674e 22px 23px, #253b32 23px 47px);
+}
+.scout-hero-art img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.scout-hero-art::after {
+    content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #172e26, transparent 31%);
+}
 .st-key-scout_search, .st-key-scout_answer, [class*="st-key-scout_card_"] {
-    background: #fff;
-    border-radius: 16px;
+    background: #fffaf0; border-radius: 14px; border: 1px solid #d6c9b4;
 }
+.st-key-scout_search { box-shadow: 0 4px 0 #cabaa26b; }
+.st-key-scout_search textarea { background: #fffdf6; }
+[class*="st-key-scout_example_"] button {
+    background: #f2e4c9; border-color: #d5bd96; color: #352b1f;
+    border-radius: 8px; font-weight: 600;
+}
+[class*="st-key-scout_example_"] button:hover { background: #f7d69f; border-color: #9a572d; color: #432a19; }
 [class*="st-key-scout_card_"] [data-testid="stText"] {
     color: #153530;
     font-size: 1.1rem;
@@ -81,54 +111,72 @@ STYLE = """
 .scout-cover img { height: 100%; max-width: 100%; object-fit: contain; }
 .scout-cover span { color: #405650; font-size: .85rem; }
 [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
-    background: #116a5e !important;
-    border-color: #116a5e !important;
-    color: #fff !important;
-    font-weight: 650;
+    background: #a94723 !important;
+    border-color: #88381c !important;
+    color: #fff9ec !important;
+    box-shadow: 0 3px 0 #77341c;
+    font-weight: 700;
 }
 [data-testid="stBaseButton-primary"]:hover,
-[data-testid="stBaseButton-primaryFormSubmit"]:hover { background: #0d554b !important; }
-[role="tab"][aria-selected="true"] { color: #116a5e; }
+[data-testid="stBaseButton-primaryFormSubmit"]:hover { background: #86391e !important; }
+[role="tab"][aria-selected="true"] { color: #26533e; }
 .scout-track {
-    border: 1px solid #dce5d7;
-    background: #f9f8ef;
-    border-radius: 12px;
-    padding: .7rem .8rem .65rem;
-    max-width: 33rem;
+    border: 1px solid #254539; background: #19362b;
+    border-radius: 12px; padding: .85rem .95rem .75rem; box-shadow: inset 0 0 0 3px #ffffff08;
 }
-.scout-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
+.scout-tiles {
+    position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .55rem;
+}
 .scout-tile {
-    position: relative; display: grid; align-items: end; text-align: center;
-    min-height: 3rem; border: 1px solid #e3e9da; background: #eff2e7;
-    border-radius: 7px; color: #3e554d; font-size: .75rem; font-weight: 650;
-    padding: .2rem .1rem; line-height: 1.15;
+    display: grid; align-items: end; text-align: center; min-height: 4rem;
+    border: 1px solid #809675; background: #3b5745; border-radius: 8px;
+    color: #fff4d9; box-shadow: 0 3px 0 #12281e;
+    font-size: clamp(.68rem, 2.6vw, .83rem); font-weight: 700; padding: .3rem .12rem; line-height: 1.15;
 }
-.scout-tile--visited { background: #e1ecdf; border-color: #cbdcc9; }
-.scout-tile[aria-current="step"] { background: #e1ecdf; border-color: #247465; color: #183e33; }
-.scout-tile--skipped { background: transparent; border-style: dashed; }
+.scout-tile--visited { background: #577651; }
+.scout-tile[aria-current="step"] { background: #f6d994; border-color: #fff1c1; color: #382719; }
+.scout-tile--skipped { background: transparent; border-style: dashed; box-shadow: none; color: #cfdbca; }
+.scout-token {
+    position: absolute; top: .34rem; left: calc(12.5% + var(--tile) * 25%);
+    transform: translateX(-50%); z-index: 1; pointer-events: none;
+}
+.scout-track--moving .scout-token, .scout-track--arrived .scout-token {
+    animation: scout-travel .48s cubic-bezier(.2,.8,.25,1) both;
+}
 .scout-meeple {
-    position: absolute; top: .28rem; left: calc(50% - .7rem); width: 1.4rem; height: 1.35rem;
-    filter: drop-shadow(0 2px 0 #78431350);
+    display: block; position: relative; width: 2.35rem; height: 2.4rem;
+    filter: drop-shadow(0 3px 0 #743612ad);
 }
 .scout-meeple::before, .scout-meeple::after {
-    content: ""; position: absolute; background: #b65320;
+    content: ""; position: absolute; background: linear-gradient(135deg, #e57738, #a54120);
 }
 .scout-meeple::before {
-    top: 0; left: .48rem; width: .44rem; height: .48rem; border-radius: 50%;
+    top: 0; left: .79rem; width: .77rem; height: .8rem; border-radius: 50%;
 }
 .scout-meeple::after {
-    inset: .37rem 0 0;
+    inset: .64rem 0 0;
     clip-path: polygon(36% 0, 64% 0, 100% 36%, 92% 57%, 69% 48%,
         80% 100%, 59% 100%, 50% 68%, 41% 100%, 20% 100%, 31% 48%, 8% 57%, 0 36%);
 }
-.scout-track--moving .scout-meeple { animation: scout-hop 1.2s ease-in-out infinite; }
-@keyframes scout-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) {
-    .scout-track--moving .scout-meeple { animation: none; }
+.scout-track--moving .scout-meeple { animation: scout-hop 1.35s ease-in-out infinite; }
+@keyframes scout-hop {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    50% { transform: translateY(-4px) rotate(3deg); }
 }
-.scout-track-status { color: #354f46; margin: .5rem 0 0; font-size: .84rem; }
+@keyframes scout-travel { from { left: calc(12.5% + var(--previous) * 25%); } }
+@media (prefers-reduced-motion: reduce) {
+    .scout-track .scout-token, .scout-track .scout-meeple { animation: none; }
+}
+.scout-track-status { color: #f9eacb; margin: .68rem 0 0; font-size: .9rem; }
 @media (max-width: 630px) {
-    [data-testid="stMainBlockContainer"] { padding: 1.9rem 1rem 3rem; }
+    [data-testid="stMainBlockContainer"] { padding: 1.65rem .85rem 3rem; }
+    .scout-hero { grid-template-columns: 1fr; min-height: 0; }
+    .scout-hero-copy { padding: 1.45rem 1.35rem 1rem; }
+    .scout-hero-art { min-height: 9rem; }
+    .scout-hero-art::after { background: linear-gradient(180deg, #172e26, transparent 42%); }
+    .scout-track { padding: .65rem; }
+    .scout-tiles { gap: .3rem; }
     .st-key-scout_results [data-testid="stHorizontalBlock"],
     .st-key-scout_search [data-testid="stHorizontalBlock"] { flex-direction: column; gap: .5rem; }
     .st-key-scout_results [data-testid="stColumn"],
@@ -328,8 +376,11 @@ def render_recording():
                          "Transcription did not finish. Try another recording or type your search.")
 
 
-def search_track_html(step, visited):
-    active = {"request": "catalog", "confirm": "catalog", "audio": "ready"}.get(step, step)
+def search_track_html(step, visited, previous=None):
+    marker_tile = {"request": "catalog", "confirm": "catalog", "audio": "ready"}
+    active = marker_tile.get(step, step)
+    previous_tile = marker_tile.get(previous, previous) if previous else active
+    tile_order = tuple(SEARCH_TILES)
     tiles = []
     for tile, label in SEARCH_TILES.items():
         classes = ["scout-tile"]
@@ -340,22 +391,36 @@ def search_track_html(step, visited):
             classes.append("scout-tile--skipped")
         current = ' aria-current="step"' if tile == active else ""
         description = f' aria-label="{label} skipped"' if skipped else ""
-        meeple = '<span class="scout-meeple" aria-hidden="true"></span>' if tile == active else ""
-        tiles.append(f'<div role="listitem" class="{" ".join(classes)}"{current}{description}>{meeple}{label}</div>')
-    moving = " scout-track--moving" if step not in {"ready", "confirm"} else ""
+        tiles.append(f'<div role="listitem" class="{" ".join(classes)}"{current}{description}>{label}</div>')
+    if step not in {"ready", "confirm"}:
+        motion = " scout-track--moving"
+    else:
+        motion = " scout-track--arrived" if previous_tile != active else ""
+    token = (f'<span class="scout-token" aria-hidden="true" '
+             f'style="--tile:{tile_order.index(active)};--previous:{tile_order.index(previous_tile)}">'
+             '<span class="scout-meeple"></span></span>')
     return (
-        f'<div class="scout-track{moving}"><div class="scout-tiles" role="list" aria-label="Search steps">'
-        f'{"".join(tiles)}</div><p class="scout-track-status" role="status">{SEARCH_STATUS[step]}</p></div>'
+        f'<div class="scout-track{motion}"><div class="scout-tiles" role="list" aria-label="Search steps">'
+        f'{"".join(tiles)}{token}</div><p class="scout-track-status" role="status">{SEARCH_STATUS[step]}</p></div>'
     )
+
+
+def use_example(query):
+    clear_results()
+    st.session_state.pop("asr", None)
+    st.session_state["query"] = query
 
 
 def render_live_search():
     with st.container(border=True, key="scout_search"):
         render_recording()
         request = st.text_area(
-            "Search board games", key="query", height=85,
-            placeholder="Try: a cooperative game for two players under $30",
+            "Search board games", key="query", height=92,
+            placeholder="What are you in the mood to play?",
         )
+        with st.container(horizontal=True, gap="small"):
+            for index, (label, query) in enumerate(QUICK_QUERIES.items()):
+                st.button(label, key=f"scout_example_{index}", on_click=use_example, args=(query,))
         if transcript := st.session_state.get("asr"):
             st.caption("Transcript ready. You can edit it before searching.")
             if transcript["segments"]:
@@ -403,10 +468,11 @@ def submit_live_search(request, *, compare, spoken, progress, confirmed_title=No
         nonlocal current
         if step == current:
             return
+        previous = current
         current = step
         if step in SEARCH_TILES and step not in visited:
             visited.append(step)
-        progress.html(search_track_html(step, visited))
+        progress.html(search_track_html(step, visited, previous))
 
     show_step("request")
     try:
@@ -522,11 +588,22 @@ def render_live_results(result):
                            file_name="board_game_run.json", mime="application/json", key="download")
 
 
+def render_hero():
+    artwork = ROOT / "assets" / "scout-table.webp"
+    image = ""
+    if artwork.is_file():
+        encoded = b64encode(artwork.read_bytes()).decode("ascii")
+        image = f'<img src="data:image/webp;base64,{encoded}" alt="">'
+    st.html(
+        '<header class="scout-hero"><div class="scout-hero-copy">'
+        '<h1>Board Game Scout</h1><p>Say what you want to play. Scout finds games for your table.</p>'
+        f'</div><figure class="scout-hero-art" aria-hidden="true">{image}</figure></header>'
+    )
+
+
 st.set_page_config(page_title="Board Game Scout", layout="wide")
 st.markdown(STYLE, unsafe_allow_html=True)
-with st.container(key="scout_intro"):
-    st.title("Board Game Scout")
-    st.write("Find a game for your table.")
+render_hero()
 
 live_ready = os.getenv("BOARD_GAMES_LIVE_ENABLED") != "0" and bool(os.getenv("OPENAI_API_KEY"))
 if live_ready:
