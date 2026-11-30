@@ -16,12 +16,13 @@ from graph_workflow import run_assistant
 from voice_helpers import comparison_rows, safe_url, synthesize, transcribe
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
-RESULT_KEYS = ("result", "speech", "speech_error")
+RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request")
 PHOTO_HOSTS = {"images-na.ssl-images-amazon.com", "m.media-amazon.com"}
 REPORTS = {
     "Fixed scenario results": "fixed_shopping_checks.json",
     "Fresh live comparison": "fresh_live_comparison.json",
     "Demo fixture checks": "demo_fixture_checks.json",
+    "Live demo checks": "live_demo_checks.json",
     "MCP integration": "clean_runtime_recheck.json",
     "LangGraph regression": "langgraph_regression.json",
     "Voice UI checks": "voice_ui_checks.json",
@@ -169,8 +170,8 @@ def render_catalog_sources(rows):
         st.caption("Standalone status is unverified where the catalog is missing evidence.")
 
 
-def render_catalog_preview():
-    with st.container(border=True, key="scout_search"):
+def render_catalog_preview(container_key="scout_search"):
+    with st.container(border=True, key=container_key):
         st.caption("Catalog preview")
         with st.form("catalog_search", border=False):
             search_field, search_button = st.columns([4, 1], vertical_alignment="bottom")
@@ -296,24 +297,39 @@ def render_live_search():
         if not nano_configured:
             st.warning("Configure NANO_KEY to enable protected live recommendations.")
         if st.button("Find games", type="primary", disabled=not nano_configured or not request.strip(), key="search"):
-            clear_results()
-            try:
-                task = request.strip()
-                if compare:
-                    task += " Also compare with live web sources; treat search snippets as unverified leads."
-                with st.spinner("Finding games and checking their evidence…"):
-                    result = asyncio.run(run_assistant(task, ROOT, include_speech=spoken))
-                st.session_state["result"] = result
-                if spoken and "spoken_text" in result:
-                    if result["spoken_text"]:
-                        try:
-                            st.session_state["speech"] = synthesize(result["spoken_text"])
-                        except Exception:
-                            st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
-                    else:
-                        st.session_state["speech_error"] = "ProofAgent withheld the spoken summary."
-            except Exception:
-                st.error("The search couldn’t finish. Check your API credentials and try again.")
+            submit_live_search(request.strip(), compare=compare, spoken=spoken)
+        result = st.session_state.get("result", {})
+        if nano_configured and request.strip() == st.session_state.get("submitted_request"):
+            for index, title in enumerate(result.get("title_suggestions", [])):
+                if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
+                    submit_live_search(request.strip(), compare=compare, spoken=spoken, confirmed_title=title)
+                    st.rerun()
+        return nano_configured
+
+
+def submit_live_search(request, *, compare, spoken, confirmed_title=None):
+    clear_results()
+    task = request
+    if compare:
+        task += " Also compare with live web sources; treat search snippets as unverified leads."
+    if confirmed_title:
+        task += f"\nConfirmed game title: {confirmed_title}"
+    try:
+        with st.spinner("Finding games and checking their evidence…"):
+            result = asyncio.run(run_assistant(task, ROOT, include_speech=spoken))
+    except Exception:
+        st.error("The search couldn’t finish. Check your API credentials and try again.")
+        return
+    st.session_state["result"] = result
+    st.session_state["submitted_request"] = request
+    if spoken and "spoken_text" in result:
+        if not result["spoken_text"]:
+            st.session_state["speech_error"] = "ProofAgent withheld the spoken summary."
+            return
+        try:
+            st.session_state["speech"] = synthesize(result["spoken_text"])
+        except Exception:
+            st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
 
 
 def render_live_sources(result):
@@ -365,8 +381,20 @@ def render_live_results(result):
     with compare_tab:
         if rows:
             st.dataframe(rows, hide_index=True, width="stretch")
-        else:
+        elif not result.get("title_suggestions"):
             st.caption("No catalog candidates to compare.")
+        if result.get("plan", {}).get("use_web") and not result.get("title_suggestions"):
+            live = result.get("web", {})
+            st.markdown("**Current offers**")
+            status = "Unverified"
+            if live.get("error"):
+                status = "Search unavailable"
+            st.write(f"Current price: {status} · Current stock: {status}")
+            for lead in live.get("results", []):
+                if url := safe_url(lead.get("url")):
+                    st.link_button(lead.get("title") or "View retailer lead", url)
+            if not live.get("results") and not live.get("error"):
+                st.caption("No matched retailer links.")
     with sources_tab:
         render_live_sources(result)
     with trace_tab:
@@ -387,9 +415,13 @@ with st.container(key="scout_intro"):
 
 live_ready = os.getenv("BOARD_GAMES_LIVE_ENABLED") != "0" and bool(os.getenv("OPENAI_API_KEY"))
 if live_ready:
-    render_live_search()
-    if st.session_state.get("result"):
-        render_live_results(st.session_state["result"])
+    nano_configured = render_live_search()
+    result = st.session_state.get("result")
+    if result:
+        render_live_results(result)
+    if not nano_configured or (result and result.get("catalog_preview_available")):
+        with st.expander("Search the catalog preview"):
+            render_catalog_preview(container_key="scout_catalog_preview")
 else:
     render_catalog_preview()
 

@@ -30,17 +30,17 @@ def normalize_pcm_wav(data):
 
 def validate_audio(data,filename):
     if not data or len(data)>20*1024*1024:
-        raise ValueError("Use a nonempty audio file under 20 MB.")
+        raise ValueError("Use a nonempty audio file up to 20 MB, or type your request.")
     suffix=Path(filename).suffix.lower()
     if suffix not in {".wav",".mp3",".m4a",".mp4",".ogg",".webm",".flac",".mpeg",".mpga"}:
-        raise ValueError("Unsupported audio format.")
+        raise ValueError("Try a WAV or MP3 recording, or type your request.")
     if suffix==".wav":
         try:
             duration=wav_duration(data)
         except Exception:
-            raise ValueError("The WAV recording could not be read.") from None
+            raise ValueError("The WAV recording could not be read. Record again or type your request.") from None
         if not 0<duration<=90:
-            raise ValueError("Record between 1 and 90 seconds.")
+            raise ValueError("Try a shorter recording of up to 90 seconds, or type your request.")
     return suffix
 
 def transcribe(data,filename="recording.wav",client=None):
@@ -62,6 +62,8 @@ def transcribe(data,filename="recording.wav",client=None):
     return {"text":text,"segments":payload.get("segments",[]),"model":model}
 
 def spoken_summary(result):
+    if result.get("title_suggestions"):
+        return "I found close catalog titles. Please confirm the game on screen so I can check live offers."
     if not result.get("critique",{}).get("passed") or not result.get("citations"):
         if result.get("intent",{}).get("clarification"):
             words=result["intent"]["clarification"].split()

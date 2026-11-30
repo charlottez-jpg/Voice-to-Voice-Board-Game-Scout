@@ -48,7 +48,7 @@ def allow(name, args):
 
 
 class GuardrailTests(unittest.IsolatedAsyncioTestCase):
-    async def turn(self, decide, *, current=False, include_speech=True):
+    async def turn(self, decide, *, current=False, include_speech=True, product_title=None):
         nano = FixtureNano(decide)
         guardrail = NanoGuardrail(nano)
         tools_called = []
@@ -62,7 +62,8 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
             accepted_queries.append(query)
             intent = Intent(
                 search_query=query, players=2, cooperative_only=True,
-                current_requested=current, product_title=ROW["title"] if current else None,
+                current_requested=current,
+                product_title=(product_title or ROW["title"]) if current else None,
             )
             graph = build_graph(DemoModel(intent), tool, guardrail=guardrail)
             return await graph.ainvoke({"query": query, "trace": []})
@@ -104,7 +105,32 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual([name for name, _ in calls], [CHECK_USER])
                 self.assertFalse(tools or queries or result["citations"])
+                self.assertIn("try", result["answer"].lower())
                 self.assertNotIn("Original fixture request", json.dumps(result))
+
+    async def test_close_title_waits_for_confirmation_before_searching_web(self):
+        result, calls, tools, _ = await self.turn(allow, current=True, product_title="Fixture Games")
+        self.assertEqual([name for name, _ in tools], ["rag.search"])
+        self.assertEqual(result["title_suggestions"], ["Fixture Game"])
+        self.assertIn("Confirm the game title", result["answer"])
+        self.assertFalse(result["citations"])
+        self.assertEqual([name for name, _ in calls][-2:], [CHECK_REPLY, CHECK_REPLY])
+
+        result, _, tools, _ = await self.turn(allow, current=True, product_title="Fixture Game")
+        self.assertEqual([name for name, _ in tools], ["rag.search", "web.search"])
+        self.assertNotIn("title_suggestions", result)
+        self.assertTrue(result["citations"])
+
+    async def test_masked_title_confirmation_reply_hides_buttons(self):
+        def decide(name, args):
+            if name == CHECK_REPLY and "Did you mean" in args["text"]:
+                return {"action": "ALLOW_MASKED", "use_this": "Use the search box to try again."}
+            return allow(name, args)
+
+        result, _, tools, _ = await self.turn(decide, current=True, product_title="Fixture Games")
+        self.assertEqual([name for name, _ in tools], ["rag.search"])
+        self.assertNotIn("title_suggestions", result)
+        self.assertNotIn("Fixture Game", result["answer"])
 
     async def test_blocked_web_result_stops_before_answering(self):
         def decide(name, args):

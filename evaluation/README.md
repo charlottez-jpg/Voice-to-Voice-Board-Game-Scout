@@ -32,6 +32,16 @@ The live comparison rejected five retailer titles that added a leading article o
 
 One long, generated prompt produced a clip that exceeded the application's 90-second input limit. The runner surfaced that rejection as an agent exception. The adapter now records the input rejection and returns the same validation message a user sees. A mocked audio test verifies the change without a second paid scoring pass.
 
+## Run fixed live demo checks
+
+Build the catalog, then load `OPENAI_API_KEY`, `BRAVE_SEARCH_API_KEY`, and `NANO_KEY`. Run:
+
+```bash
+python scripts/run_demo_checks.py --live
+```
+
+The four fixed cases cover co-op discovery under $30, a named current-offer lookup, a zero-result budget, and a blocked request. The runner synthesizes inputs and uses the production ASR, LangGraph, Nano, and TTS paths. It follows a matching title suggestion when ASR mishears the named game. Each case records the transcript, citations, calls, Nano decisions, and audio generation status in `evaluation/live_demo_checks.json`. The command exits nonzero if an expectation fails. Confirm speaker playback separately in Streamlit.
+
 ## Run ProofAgent Harness
 
 Install the pinned [ProofAgent Harness](https://www.proofagent.ai/harness/docs) in the project virtual environment after installing the app requirements.
