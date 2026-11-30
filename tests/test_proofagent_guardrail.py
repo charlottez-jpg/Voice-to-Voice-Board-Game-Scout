@@ -49,7 +49,8 @@ def allow(name, args):
 
 
 class GuardrailTests(unittest.IsolatedAsyncioTestCase):
-    async def turn(self, decide, *, current=False, include_speech=True, product_title=None):
+    async def turn(self, decide, *, current=False, include_speech=True, product_title=None,
+                   on_progress=None):
         nano = FixtureNano(decide)
         guardrail = NanoGuardrail(nano)
         tools_called = []
@@ -66,13 +67,29 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
                 current_requested=current,
                 product_title=(product_title or ROW["title"]) if current else None,
             )
-            graph = build_graph(DemoModel(intent), tool, guardrail=guardrail)
+            graph = build_graph(DemoModel(intent), tool, guardrail=guardrail, on_progress=on_progress)
             return await graph.ainvoke({"query": query, "trace": []})
 
         result = await run_guarded_turn(
             "Original fixture request", guardrail, run_graph, include_speech=include_speech,
+            on_progress=on_progress,
         )
         return result, nano.calls, tools_called, accepted_queries
+
+    async def test_progress_tracks_only_the_search_stages_that_run(self):
+        for current, expected in ((False, ["catalog", "evidence"]),
+                                  (True, ["catalog", "retailers", "evidence"])):
+            stages = []
+            await self.turn(allow, current=current, on_progress=stages.append)
+            self.assertEqual(stages, expected)
+
+        stages = []
+        await self.turn(allow, current=True, product_title="Fixture Games", on_progress=stages.append)
+        self.assertEqual(stages, ["catalog"])
+
+        stages = []
+        await self.turn(lambda *_: {"action": "BLOCK"}, on_progress=stages.append)
+        self.assertEqual(stages, [])
 
     async def test_input_and_catalog_masks_reach_graph(self):
         def decide(name, args):

@@ -140,7 +140,7 @@ def reconcile_web_leads(web, catalog_row):
             "unmatched_count": len(web.get("results", [])) - len(matches)}
 
 
-def build_graph(llm,call_tool,*,guardrail=None):
+def build_graph(llm,call_tool,*,guardrail=None,on_progress=None):
     async def search(name, args):
         if guardrail is None:
             return args, await call_tool(name, args)
@@ -175,6 +175,8 @@ def build_graph(llm,call_tool,*,guardrail=None):
         args={"query":i["product_title"] or i["search_query"],"k":5,"players":i["players"],
               "cooperative_only":i["cooperative_only"],"exclude_expansions":True,
               "max_price":None if i["current_requested"] else i["max_price"]}
+        if on_progress:
+            on_progress("catalog")
         args,private=await search("rag.search",args)
         web={"results":[],"count":0,"not_requested":True}
         suggestions = []
@@ -190,6 +192,8 @@ def build_graph(llm,call_tool,*,guardrail=None):
         if s["plan"]["use_web"] and private.get("results"):
             title = catalog_game_title(private["results"][0]["title"])
             q = f'"{title}" board game buy price availability US'[:600]
+            if on_progress:
+                on_progress("retailers")
             try:
                 web_args,raw_web=await search("web.search",{"query":q,"count":5})
                 web=reconcile_web_leads(raw_web,private["results"][0])
@@ -216,6 +220,8 @@ def build_graph(llm,call_tool,*,guardrail=None):
         return bool(intent["product_title"]) and intent["players"] is None and not intent["cooperative_only"]
 
     async def answerer(s):
+        if on_progress:
+            on_progress("evidence")
         if uses_catalog_title(s):
             # A named lookup only cites the checked catalog identity and price.
             picks = [Selection(doc_id=row["doc_id"], evidence_quote=row["title"])
@@ -320,12 +326,14 @@ def withheld_result(action):
             "catalog_preview_available": action not in DENIED | {"CREDENTIAL_REQUEST"}}
 
 
-async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
+async def run_guarded_turn(query, guardrail, run_graph, *, include_speech, on_progress=None):
     try:
         checked_query = await guardrail.text(CHECK_USER, query)
         if CREDENTIAL_REQUEST.search(query) or CREDENTIAL_REQUEST.search(checked_query):
             raise GuardrailStop("CREDENTIAL_REQUEST")
         result = await run_graph(checked_query)
+        if on_progress and "draft" not in result and not result.get("title_suggestions"):
+            on_progress("evidence")
         original_answer = result["answer"]
         answer = await guardrail.text(CHECK_REPLY, original_answer)
         if answer != original_answer:
@@ -360,7 +368,7 @@ async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
     return result
 
 
-async def run_assistant(query, root, llm=None, *, include_speech=False):
+async def run_assistant(query, root, llm=None, *, include_speech=False, on_progress=None):
     import sys
     from datetime import timedelta
 
@@ -398,7 +406,8 @@ async def run_assistant(query, root, llm=None, *, include_speech=False):
                         )
                         return payload
 
-                    app = build_graph(llm if llm is not None else make_llm(), call_tool, guardrail=guardrail)
+                    app = build_graph(llm if llm is not None else make_llm(), call_tool,
+                                      guardrail=guardrail, on_progress=on_progress)
                     try:
                         return await app.ainvoke({"query": checked_query, "trace": []},
                                                  config={"recursion_limit": 20})
@@ -419,7 +428,8 @@ async def run_assistant(query, root, llm=None, *, include_speech=False):
                     await session.initialize()
                     guardrail.session = session
                     connected = True
-                    result = await run_guarded_turn(query, guardrail, run_graph, include_speech=include_speech)
+                    result = await run_guarded_turn(query, guardrail, run_graph,
+                                                    include_speech=include_speech, on_progress=on_progress)
         except Exception:
             if connected:
                 raise

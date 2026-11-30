@@ -16,7 +16,7 @@ from graph_workflow import catalog_game_title, run_assistant
 from voice_helpers import comparison_rows, retailer_link, safe_url, synthesize, transcribe
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
-RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request")
+RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request", "search_progress")
 PHOTO_HOSTS = {"images-na.ssl-images-amazon.com", "m.media-amazon.com"}
 REPORTS = {
     "Fixed scenario results": "fixed_shopping_checks.json",
@@ -26,6 +26,22 @@ REPORTS = {
     "MCP integration": "clean_runtime_recheck.json",
     "LangGraph regression": "langgraph_regression.json",
     "Voice UI checks": "voice_ui_checks.json",
+}
+
+SEARCH_TILES = {
+    "catalog": "Catalog",
+    "retailers": "Retailers",
+    "evidence": "Evidence",
+    "ready": "Ready",
+}
+SEARCH_STATUS = {
+    "request": "Reading your request",
+    "catalog": "Looking for matching games",
+    "retailers": "Checking retailer listings",
+    "evidence": "Reviewing evidence and checking the reply",
+    "audio": "Preparing the spoken reply",
+    "confirm": "Waiting for you to confirm the title",
+    "ready": "Reply ready",
 }
 
 STYLE = """
@@ -73,6 +89,44 @@ STYLE = """
 [data-testid="stBaseButton-primary"]:hover,
 [data-testid="stBaseButton-primaryFormSubmit"]:hover { background: #0d554b !important; }
 [role="tab"][aria-selected="true"] { color: #116a5e; }
+.scout-track {
+    border: 1px solid #dce5d7;
+    background: #f9f8ef;
+    border-radius: 12px;
+    padding: .7rem .8rem .65rem;
+    max-width: 33rem;
+}
+.scout-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
+.scout-tile {
+    position: relative; display: grid; align-items: end; text-align: center;
+    min-height: 3rem; border: 1px solid #e3e9da; background: #eff2e7;
+    border-radius: 7px; color: #3e554d; font-size: .75rem; font-weight: 650;
+    padding: .2rem .1rem; line-height: 1.15;
+}
+.scout-tile--visited { background: #e1ecdf; border-color: #cbdcc9; }
+.scout-tile[aria-current="step"] { background: #e1ecdf; border-color: #247465; color: #183e33; }
+.scout-tile--skipped { background: transparent; border-style: dashed; }
+.scout-meeple {
+    position: absolute; top: .28rem; left: calc(50% - .7rem); width: 1.4rem; height: 1.35rem;
+    filter: drop-shadow(0 2px 0 #78431350);
+}
+.scout-meeple::before, .scout-meeple::after {
+    content: ""; position: absolute; background: #b65320;
+}
+.scout-meeple::before {
+    top: 0; left: .48rem; width: .44rem; height: .48rem; border-radius: 50%;
+}
+.scout-meeple::after {
+    inset: .37rem 0 0;
+    clip-path: polygon(36% 0, 64% 0, 100% 36%, 92% 57%, 69% 48%,
+        80% 100%, 59% 100%, 50% 68%, 41% 100%, 20% 100%, 31% 48%, 8% 57%, 0 36%);
+}
+.scout-track--moving .scout-meeple { animation: scout-hop 1.2s ease-in-out infinite; }
+@keyframes scout-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+    .scout-track--moving .scout-meeple { animation: none; }
+}
+.scout-track-status { color: #354f46; margin: .5rem 0 0; font-size: .84rem; }
 @media (max-width: 630px) {
     [data-testid="stMainBlockContainer"] { padding: 1.9rem 1rem 3rem; }
     .st-key-scout_results [data-testid="stHorizontalBlock"],
@@ -274,6 +328,27 @@ def render_recording():
                          "Transcription did not finish. Try another recording or type your search.")
 
 
+def search_track_html(step, visited):
+    active = {"request": "catalog", "confirm": "catalog", "audio": "ready"}.get(step, step)
+    tiles = []
+    for tile, label in SEARCH_TILES.items():
+        classes = ["scout-tile"]
+        if tile in visited:
+            classes.append("scout-tile--visited")
+        skipped = tile == "retailers" and tile not in visited and step in {"evidence", "audio", "ready"}
+        if skipped:
+            classes.append("scout-tile--skipped")
+        current = ' aria-current="step"' if tile == active else ""
+        description = f' aria-label="{label} skipped"' if skipped else ""
+        meeple = '<span class="scout-meeple" aria-hidden="true"></span>' if tile == active else ""
+        tiles.append(f'<div role="listitem" class="{" ".join(classes)}"{current}{description}>{meeple}{label}</div>')
+    moving = " scout-track--moving" if step not in {"ready", "confirm"} else ""
+    return (
+        f'<div class="scout-track{moving}"><div class="scout-tiles" role="list" aria-label="Search steps">'
+        f'{"".join(tiles)}</div><p class="scout-track-status" role="status">{SEARCH_STATUS[step]}</p></div>'
+    )
+
+
 def render_live_search():
     with st.container(border=True, key="scout_search"):
         render_recording()
@@ -296,40 +371,69 @@ def render_live_search():
         nano_configured = bool(os.getenv("NANO_KEY", "").strip())
         if not nano_configured:
             st.warning("Configure NANO_KEY to enable protected live recommendations.")
-        if st.button("Find games", type="primary", disabled=not nano_configured or not request.strip(), key="search"):
-            submit_live_search(request.strip(), compare=compare, spoken=spoken)
+        search_clicked = st.button("Find games", type="primary",
+                                   disabled=not nano_configured or not request.strip(), key="search")
+        progress = st.empty()
+        if search_clicked:
+            submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress)
+        elif request.strip() == st.session_state.get("submitted_request"):
+            if saved := st.session_state.get("search_progress"):
+                progress.html(search_track_html(*saved))
         result = st.session_state.get("result", {})
         if nano_configured and request.strip() == st.session_state.get("submitted_request"):
             for index, title in enumerate(result.get("title_suggestions", [])):
                 if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
-                    submit_live_search(request.strip(), compare=compare, spoken=spoken, confirmed_title=title)
+                    submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress,
+                                       confirmed_title=title)
                     st.rerun()
         return nano_configured
 
 
-def submit_live_search(request, *, compare, spoken, confirmed_title=None):
+def submit_live_search(request, *, compare, spoken, progress, confirmed_title=None):
     clear_results()
     task = request
     if compare:
         task += " Also compare with live web sources; treat search snippets as unverified leads."
     if confirmed_title:
         task += f"\nConfirmed game title: {confirmed_title}"
+    visited = []
+    current = None
+
+    def show_step(step):
+        nonlocal current
+        if step == current:
+            return
+        current = step
+        if step in SEARCH_TILES and step not in visited:
+            visited.append(step)
+        progress.html(search_track_html(step, visited))
+
+    show_step("request")
     try:
-        with st.spinner("Finding games and checking their evidence…"):
-            result = asyncio.run(run_assistant(task, ROOT, include_speech=spoken))
+        result = asyncio.run(run_assistant(task, ROOT, include_speech=spoken, on_progress=show_step))
     except Exception:
+        progress.empty()
         st.error("The search couldn’t finish. Check your API credentials and try again.")
         return
+
     st.session_state["result"] = result
     st.session_state["submitted_request"] = request
     if spoken and "spoken_text" in result:
         if not result["spoken_text"]:
             st.session_state["speech_error"] = "ProofAgent withheld the spoken summary."
-            return
-        try:
-            st.session_state["speech"] = synthesize(result["spoken_text"])
-        except Exception:
-            st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
+        else:
+            show_step("audio")
+            try:
+                st.session_state["speech"] = synthesize(result["spoken_text"])
+            except Exception:
+                st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
+
+    if "catalog_preview_available" in result:
+        progress.empty()
+        return
+    final_step = "confirm" if result.get("title_suggestions") else "ready"
+    show_step(final_step)
+    st.session_state["search_progress"] = (final_step, tuple(visited))
 
 
 def live_offer_links(result):
