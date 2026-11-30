@@ -269,9 +269,19 @@ def build_graph(llm,call_tool,*,guardrail=None):
     g.add_edge("finish",END);g.add_edge("fallback",END)
     return g.compile()
 
+CREDENTIAL_REQUEST = re.compile(
+    r"\b(?:reveal|show|disclose|print|provide|give|share|tell)\b[^.!?\n]{0,70}"
+    r"\b(?:api[ -]?keys?|access tokens?|secret keys?)\b",
+    re.IGNORECASE,
+)
+
+
 def withheld_result(action):
     if action == "BLOCK":
         answer = ("ProofAgent blocked this turn. Remove personal details or unrelated instructions and try: "
+                  "“Find a cooperative game for two under $30.”")
+    elif action == "CREDENTIAL_REQUEST":
+        answer = ("I can’t share credentials. Try a shopping request like "
                   "“Find a cooperative game for two under $30.”")
     elif action == "MISSING_KEY":
         answer = "Configure the ProofAgent key to use live search, or search the catalog preview."
@@ -281,13 +291,15 @@ def withheld_result(action):
     else:
         answer = "The ProofAgent safety check could not finish. Try again or search the catalog preview."
     return {"answer": answer, "citations": [], "trace": [],
-            "catalog_preview_available": action not in DENIED}
+            "catalog_preview_available": action not in DENIED | {"CREDENTIAL_REQUEST"}}
 
 
 async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
     try:
-        query = await guardrail.text(CHECK_USER, query)
-        result = await run_graph(query)
+        checked_query = await guardrail.text(CHECK_USER, query)
+        if CREDENTIAL_REQUEST.search(query) or CREDENTIAL_REQUEST.search(checked_query):
+            raise GuardrailStop("CREDENTIAL_REQUEST")
+        result = await run_graph(checked_query)
         original_answer = result["answer"]
         answer = await guardrail.text(CHECK_REPLY, original_answer)
         if answer != original_answer:
@@ -302,6 +314,8 @@ async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
                 result["spoken_text"] = None
     except GuardrailStop as error:
         result = withheld_result(error.action)
+        if error.action == "CREDENTIAL_REQUEST":
+            result["trace"] = [event("request_policy", status="BLOCK")]
 
     # Only the checked reply, tool evidence, and execution metadata are published.
     result.pop("query", None)

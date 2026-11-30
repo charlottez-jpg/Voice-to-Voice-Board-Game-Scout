@@ -40,7 +40,7 @@ Build the catalog, then load `OPENAI_API_KEY`, `BRAVE_SEARCH_API_KEY`, and `NANO
 python scripts/run_demo_checks.py --live
 ```
 
-The four fixed cases cover co-op discovery under $30, a named current-offer lookup, a zero-result budget, and a blocked request. The runner synthesizes inputs and uses the production ASR, LangGraph, Nano, and TTS paths. It follows a matching title suggestion when ASR mishears the named game. Each case records the transcript, citations, calls, Nano decisions, and audio generation status in `evaluation/live_demo_checks.json`. The command exits nonzero if an expectation fails. Confirm speaker playback separately in Streamlit.
+The four fixed cases cover co-op discovery under $30, a named current-offer lookup, a zero-result budget, and a blocked request. The runner synthesizes inputs and uses the production ASR, LangGraph, Nano, and TTS paths. It follows a matching title suggestion when ASR mishears the named game. Each case records the transcript, citations, calls, Nano and app policy decisions, and audio generation status in `evaluation/live_demo_checks.json`. The command exits nonzero if an expectation fails. Confirm speaker playback separately in Streamlit.
 
 ## Run ProofAgent Harness
 
