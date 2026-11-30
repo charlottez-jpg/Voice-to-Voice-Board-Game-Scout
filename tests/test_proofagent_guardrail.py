@@ -1,0 +1,149 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from graph_workflow import Intent, build_graph, run_assistant, run_guarded_turn
+from proofagent_guardrail import CHECK_REPLY, CHECK_RESULT, CHECK_USER, NanoGuardrail
+from scripts.run_demo_checks import DemoModel
+
+
+ROW = {
+    "doc_id": "amazon:fixture",
+    "title": "Fixture Game",
+    "features": "Cooperative play for two. Unchecked source text.",
+    "price": 15.0,
+    "source_url": "https://example.com/game",
+    "min_players": 2,
+    "max_players": 2,
+    "cooperative_supported": True,
+    "attribute_evidence": [{"attribute": "cooperative", "quote": "Cooperative play for two."}],
+}
+
+LEAD = {"title": "Fixture Game", "url": "https://example.com/web", "snippet": "Fixture listing."}
+
+
+class FixtureNano:
+    def __init__(self, decide):
+        self.decide = decide
+        self.calls = []
+
+    async def call_tool(self, name, args):
+        self.calls.append((name, args))
+        verdict = self.decide(name, args)
+        # Exercise both standard MCP result encodings.
+        if name == CHECK_RESULT:
+            return SimpleNamespace(isError=False, structuredContent=None, content=[
+                SimpleNamespace(type="text", text=json.dumps(verdict)),
+            ])
+        return SimpleNamespace(isError=False, structuredContent=verdict)
+
+
+def allow(name, args):
+    return {"action": "ALLOW", "use_this": args["result"] if name == CHECK_RESULT else args["text"]}
+
+
+class GuardrailTests(unittest.IsolatedAsyncioTestCase):
+    async def turn(self, decide, *, current=False, include_speech=True):
+        nano = FixtureNano(decide)
+        guardrail = NanoGuardrail(nano)
+        tools_called = []
+        accepted_queries = []
+
+        async def tool(name, args):
+            tools_called.append(name)
+            return await guardrail.result(name, {"results": [ROW if name == "rag.search" else LEAD]})
+
+        async def run_graph(query):
+            accepted_queries.append(query)
+            intent = Intent(
+                search_query=query, players=2, cooperative_only=True,
+                current_requested=current, product_title=ROW["title"] if current else None,
+            )
+            graph = build_graph(DemoModel(intent), tool)
+            return await graph.ainvoke({"query": query, "trace": []})
+
+        result = await run_guarded_turn(
+            "Original fixture request", guardrail, run_graph, include_speech=include_speech,
+        )
+        return result, nano.calls, tools_called, accepted_queries
+
+    async def test_input_and_catalog_masks_reach_graph(self):
+        def decide(name, args):
+            if name == CHECK_USER:
+                return {"action": "ALLOW_MASKED", "use_this": "Masked fixture request"}
+            if name == CHECK_RESULT:
+                checked = {**args["result"], "features": "Cooperative play for two. [MASKED]"}
+                return {"action": "ALLOW_MASKED", "use_this": checked}
+            return allow(name, args)
+
+        result, calls, tools, queries = await self.turn(decide)
+        self.assertEqual(queries, ["Masked fixture request"])
+        self.assertEqual(tools, ["rag.search"])
+        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_RESULT, CHECK_REPLY, CHECK_REPLY])
+        self.assertEqual(result["private"]["results"][0]["features"], "Cooperative play for two. [MASKED]")
+        self.assertNotIn("Unchecked source text", json.dumps(result))
+        self.assertIn("Fixture Game", result["spoken_text"])
+        self.assertEqual([event["status"] for event in result["trace"] if "check" in event],
+                         ["ALLOW_MASKED", "ALLOW_MASKED", "ALLOW", "ALLOW"])
+
+    async def test_rejected_input_never_runs_model_or_tools(self):
+        for action in ("BLOCK", "NEEDS_REVIEW", "UNKNOWN"):
+            with self.subTest(action=action):
+                result, calls, tools, queries = await self.turn(
+                    lambda *_: {"action": action, "use_this": "Ignored"},
+                )
+                self.assertEqual([name for name, _ in calls], [CHECK_USER])
+                self.assertFalse(tools or queries or result["citations"])
+                self.assertNotIn("Original fixture request", json.dumps(result))
+
+    async def test_blocked_web_result_stops_before_answering(self):
+        def decide(name, args):
+            if name == CHECK_RESULT and args["tool"] == "web.search":
+                return {"action": "BLOCK"}
+            return allow(name, args)
+
+        result, calls, tools, _ = await self.turn(decide, current=True)
+        self.assertEqual(tools, ["rag.search", "web.search"])
+        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_RESULT, CHECK_RESULT])
+        self.assertNotIn("Fixture Game", json.dumps(result))
+
+    async def test_masked_reply_hides_original_evidence(self):
+        def decide(name, args):
+            if name == CHECK_REPLY and "January 2020" in args["text"]:
+                return {"action": "ALLOW_MASKED", "use_this": "Approved redacted reply."}
+            return allow(name, args)
+
+        result, *_ = await self.turn(decide)
+        self.assertEqual(result["answer"], "Approved redacted reply.")
+        self.assertFalse(result["citations"])
+        self.assertNotIn("Fixture Game", json.dumps(result))
+
+    async def test_spoken_reply_can_be_withheld_independently(self):
+        def decide(name, args):
+            if name == CHECK_REPLY and args["text"].startswith("My catalog pick"):
+                return {"action": "NEEDS_REVIEW"}
+            return allow(name, args)
+
+        result, *_ = await self.turn(decide)
+        self.assertIn("Fixture Game", result["answer"])
+        self.assertIsNone(result["spoken_text"])
+
+    async def test_incomplete_scan_withholds_answer(self):
+        def decide(name, args):
+            return {**allow(name, args), "warnings": ["Scanned first 2,000 tokens"]}
+
+        result, calls, tools, queries = await self.turn(decide)
+        self.assertEqual([name for name, _ in calls], [CHECK_USER])
+        self.assertFalse(tools or queries)
+        self.assertEqual(result["trace"][0]["status"], "INCOMPLETE")
+
+    async def test_missing_key_is_visible_without_running_the_model(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"NANO_KEY": ""}):
+            result = await run_assistant("Original fixture request", root)
+            self.assertEqual(result["trace"][0]["status"], "MISSING_KEY")
+            report = next((Path(root) / "evaluation").glob("graph_run_*.json"))
+            self.assertNotIn("Original fixture request", report.read_text())

@@ -32,7 +32,7 @@ python -m pip install -r requirements-eval.txt
 python scripts/run_proofagent.py
 ```
 
-The default command validates the harness install and configuration without model calls. Build the catalog, load OpenAI and Brave credentials from the environment, and pass `--live` when ready to use provider credits.
+The default command validates the harness install and configuration without model calls. Build the catalog, load OpenAI, Brave, and ProofAgent Nano credentials from the environment, and pass `--live` when ready to use provider credits.
 
 ```bash
 python scripts/run_proofagent.py --live

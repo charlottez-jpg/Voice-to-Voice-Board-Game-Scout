@@ -12,13 +12,14 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python scripts/build_catalog.py
 python scripts/run_demo_checks.py
+python -m unittest discover -s tests
 python scripts/audit_catalog.py
 BOARD_GAMES_LIVE_ENABLED=0 python -m streamlit run streamlit_app.py
 ```
 
 The build downloads [Amazon Product Dataset 2020](https://www.kaggle.com/datasets/promptcloud/amazon-product-dataset-2020) via KaggleHub. To use an existing download, run `python scripts/build_catalog.py --csv /path/to/amazon_products.csv`. The raw dataset, embeddings, and run logs are generated locally.
 
-To enable live voice, copy `.env.example` to `.env`, set `BOARD_GAMES_LIVE_ENABLED=1`, configure your OpenAI key, and load the environment before launching Streamlit. Brave is required for the live web follow-up. Use your shell or your secret manager for credentials. In Colab, use Colab Secrets.
+To enable live voice, copy `.env.example` to `.env`, set `BOARD_GAMES_LIVE_ENABLED=1`, configure `OPENAI_API_KEY` and `NANO_KEY` (a ProofAgent Guardrail key), and load the environment before launching Streamlit. Brave is required for the live web follow-up. Use your shell or your secret manager for credentials. In Colab, use Colab Secrets.
 
 ```bash
 set -a
@@ -44,7 +45,9 @@ flowchart TD
 - The catalog build selects the Board Games category, deduplicates product IDs, preserves missing fields, and derives player range, cooperation, and base-game status from catalog excerpts. MiniLM embeddings index titles, features, and specifications in FAISS. Metadata filters enforce supported constraints before selecting the highest-ranked matches.
 - `mcp_server.py` exposes `rag.search` and `web.search` over stdio. Run `python mcp_server.py` from an MCP client after building the index. LangGraph discovers both tools at run time. The Brave adapter caches results and logs requests, responses, and source links locally.
 - Catalog prices come from January 2020. A matched web title or Amazon product ID is a source lead. Current price and stock require separate verification.
-- The answerer selects private document IDs and excerpts. The critic checks citation membership and supported constraints, allows a bounded revision, and falls back if it still cannot ground the answer.
+- The live assistant calls the remote [ProofAgent Nano MCP guardrail](https://www.proofagent.ai/docs/guardrail) on the submitted text or transcript, each retrieved result before the graph uses it, and the written and spoken replies before release. Allowed and masked content proceeds with Nano's returned value. Block, review, or service failure withholds the affected content. The Agent trace shows the check and decision. Catalog preview and offline fixtures work without a Nano key.
+
+The answerer selects private document IDs and excerpts. The critic checks citation membership and supported constraints, allows a bounded revision, and falls back if it still cannot ground the answer.
 - [Prompt disclosure](prompts/README.md) maps the prompts to LangGraph nodes. [Evaluation](evaluation/README.md) documents the observed tests and the official ProofAgent runner.
 
 ## Demo
