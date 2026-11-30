@@ -1,0 +1,128 @@
+{
+  "request": "Can I buy Fox in the Forest Duet now, and what does it cost?",
+  "input_mode": "corrected transcript",
+  "speech_seconds": 6.9318333333333335,
+  "answer": "Fox In The Forest Duet — January 2020 catalog price: USD 15.00. Evidence: \"Fox In The Forest Duet\" [amazon2020:948705119dcd4130b7609b6ac61ee7c8]\n\nThe price $15.00 USD is a historical catalog price from January 2020 and may not reflect current availability or price.\n\nCurrent prices, stock and current-budget fit remain unverified. Live search sources are leads, not confirmed offers.\n\nStandalone status is unverified unless the catalog explicitly confirms it.",
+  "citations": [
+    {
+      "doc_id": "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+      "url": "[URL:URL#1]"
+    }
+  ],
+  "guardrail_checks": [
+    {
+      "node": "proofagent",
+      "check": "check_user_message",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:01:17.685435+00:00"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_call",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:01:24.200368+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:36.772007+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:37.053410+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:37.368935+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:37.819490+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:38.244435+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_call",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:01:38.341272+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:39.079053+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:39.252958+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:39.392248+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:39.528576+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:01:39.664758+00:00",
+      "source_tool": "web.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_reply",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:01:44.887717+00:00"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_reply",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:01:44.983441+00:00"
+    }
+  ],
+  "tool_trace": [
+    {
+      "node": "retrieve",
+      "tool": "rag.search",
+      "count": 1
+    },
+    {
+      "node": "retrieve",
+      "tool": "web.search",
+      "count": 5
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "request": "Can I buy Fox in the Forest Duet now, and what does it cost?",
+  "transcript": "Can I buy Fox and the Forest duet now, and what does it cost?",
+  "speech_status": "completed",
+  "speech_seconds": 4.988625,
+  "answer": "No supported match was found for all requested constraints.\n\nNo private tool results or web search results are available to confirm the current availability or price of Fox and the Forest duet. Current price and stock status remain unverified.\n\nCurrent prices, stock and current-budget fit remain unverified. Live search sources are leads, not confirmed offers.\n\nStandalone status is unverified unless the catalog explicitly confirms it.",
+  "citations": [],
+  "guardrail_checks": [
+    {
+      "node": "proofagent",
+      "check": "check_user_message",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T02:59:54.048731+00:00"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_call",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T02:59:59.486298+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:00:12.375234+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:00:12.646096+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:00:12.953777+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:00:13.269210+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_tool_result",
+      "status": "ALLOW_MASKED",
+      "timestamp": "2026-11-30T03:00:13.631554+00:00",
+      "source_tool": "rag.search"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_reply",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:00:17.709006+00:00"
+    },
+    {
+      "node": "proofagent",
+      "check": "check_reply",
+      "status": "ALLOW",
+      "timestamp": "2026-11-30T03:00:17.826969+00:00"
+    }
+  ],
+  "tool_trace": [
+    {
+      "node": "retrieve",
+      "tool": "rag.search",
+      "count": 0
+    }
+  ]
+}
