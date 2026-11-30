@@ -48,6 +48,8 @@ flowchart TD
 - The live assistant calls the remote [ProofAgent Nano MCP guardrail](https://www.proofagent.ai/docs/guardrail) on the submitted text or transcript, each search’s arguments before the tool runs, each retrieved result before the graph uses it, and the written and spoken replies before release. Allowed and masked content proceeds with Nano's returned value. Block, review, or service failure withholds the affected content. The Agent trace shows the check and decision. Catalog preview and offline fixtures work without a Nano key.
 
 The answerer selects private document IDs and excerpts. The critic checks citation membership and supported constraints, allows a bounded revision, and falls back if it still cannot ground the answer.
+- The live UI keeps voice input open beside the request box, shows ProofAgent input, tool and reply decisions above the results, ranks cited cards with their private document IDs, lists each pick with its evidence quote, and shows the spoken summary text. A synthesized fanfare plays when Scout returns cited games and a sad trombone when it cannot (Search options → Sound effects; regenerate with `python scripts/make_sfx.py`).
+- `python -m streamlit run scripts/ui_preview.py` previews the interface with fixture model, tool, guardrail, ASR and TTS responses and makes no provider calls; the fixture rows are not evaluation evidence.
 - [Prompt disclosure](prompts/README.md) maps the prompts to LangGraph nodes. [Evaluation](evaluation/README.md) documents the observed tests and the official ProofAgent runner.
 
 ## Demo

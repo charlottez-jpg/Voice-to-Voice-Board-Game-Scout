@@ -273,7 +273,7 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_spoken_reply_can_be_withheld_independently(self):
         def decide(name, args):
-            if name == CHECK_REPLY and args["text"].startswith("My catalog pick"):
+            if name == CHECK_REPLY and args["text"].startswith("I found"):
                 return {"action": "NEEDS_REVIEW"}
             return allow(name, args)
 

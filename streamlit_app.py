@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from base64 import b64encode
 from html import escape
 from pathlib import Path
@@ -16,7 +17,7 @@ from graph_workflow import catalog_game_title, run_assistant
 from voice_helpers import comparison_rows, retailer_link, safe_url, synthesize, transcribe
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
-RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request", "search_progress")
+RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request", "search_progress", "sfx")
 PHOTO_HOSTS = {"images-na.ssl-images-amazon.com", "m.media-amazon.com"}
 REPORTS = {
     "Fixed scenario results": "fixed_shopping_checks.json",
@@ -27,6 +28,17 @@ REPORTS = {
     "LangGraph regression": "langgraph_regression.json",
     "Voice UI checks": "voice_ui_checks.json",
 }
+
+PRICE_COLUMN = "Catalog price (Jan 2020, USD)"
+GUARD_ALLOWED = {"ALLOW", "ALLOW_MASKED"}
+GUARD_GROUPS = {
+    "Input": ("check_user_message",),
+    "Tools": ("check_tool_call", "check_tool_result"),
+    "Reply": ("check_reply",),
+}
+ANSWER_LINE = re.compile(r'^(?P<title>.+?) — January 2020 catalog price: (?P<price>.+?)\. '
+                         r'Evidence: "(?P<quote>.*)" \[(?P<doc_id>[^\]]+)\]$', re.S)
+SFX = {"success": "sfx-success.wav", "failure": "sfx-failure.wav"}
 
 QUICK_QUERIES = {
     "Two-player co-op": "Find a cooperative game for two players with a catalog price under $30.",
@@ -169,6 +181,31 @@ STYLE = """
     .scout-track .scout-token, .scout-track .scout-meeple { animation: none; }
 }
 .scout-track-status { color: #f9eacb; margin: .68rem 0 0; font-size: .9rem; }
+.st-key-scout_voice {
+    background: #f4ead6; border: 1px dashed #c9b18a; border-radius: 12px; padding: .7rem .85rem .35rem;
+}
+.st-key-scout_sfx { display: none; }
+.scout-cover { position: relative; }
+.scout-cover .scout-rank {
+    background: #19362b; border-radius: 999px; color: #fff4d9; font-size: .74rem; font-weight: 700;
+    left: .6rem; padding: .15rem .6rem; position: absolute; top: .6rem;
+}
+.scout-cover .scout-rank.top { background: #a94723; }
+.scout-docid { color: #6b5d48; font-family: ui-monospace, monospace; font-size: .74rem; overflow-wrap: anywhere; }
+.scout-quote {
+    border-left: 3px solid #a94723; color: #3a3125; font-size: .93rem; margin: .2rem 0 .35rem;
+    padding: .1rem 0 .1rem .7rem;
+}
+.scout-guard {
+    align-items: center; background: #19362b; border-radius: 10px; color: #f9eacb; display: flex;
+    flex-wrap: wrap; font-size: .85rem; gap: .45rem; margin: .2rem 0 .9rem; padding: .55rem .8rem;
+}
+.scout-guard b { margin-right: .2rem; }
+.scout-guard span { background: #3b5745; border-radius: 999px; padding: .15rem .65rem; }
+.scout-guard span.ok::before { content: "✓ "; color: #b9dfa8; }
+.scout-guard span.stop { background: #a94723; }
+.scout-guard span.stop::before { content: "✕ "; }
+.scout-guard span.skip { background: transparent; border: 1px dashed #809675; color: #cfdbca; }
 @media (max-width: 630px) {
     [data-testid="stMainBlockContainer"] { padding: 1.65rem .85rem 3rem; }
     .scout-hero { grid-template-columns: 1fr; min-height: 0; }
@@ -225,7 +262,7 @@ def fetch_catalog_photo(url):
     return bytes(content) if content.startswith(b"\xff\xd8") else None
 
 
-def render_product_cards(rows, products):
+def render_product_cards(rows, products, ranked=False):
     sources = {row["doc_id"]: row.get("source_url") for row in products}
     photo_path = ROOT / "catalog_photos.json"
     photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
@@ -241,7 +278,11 @@ def render_product_cards(rows, products):
                         f'alt="{escape(row["Game"], quote=True)} product photo">'
                         if photo else "<span>Photo unavailable</span>"
                     )
-                    st.html(f'<figure class="scout-cover">{cover}</figure>')
+                    badge = ""
+                    if ranked:
+                        badge = ('<span class="scout-rank top">Top pick</span>' if index == 0
+                                 else f'<span class="scout-rank">#{index + 1}</span>')
+                    st.html(f'<figure class="scout-cover">{badge}{cover}</figure>')
                     st.text(row["Game"])
                     price = row["Catalog price (Jan 2020, USD)"]
                     st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
@@ -250,9 +291,12 @@ def render_product_cards(rows, products):
                     if row["Cooperative"] == "Supported":
                         facts.append("Cooperative play")
                     st.caption(" · ".join(facts))
+                    st.html(f'<span class="scout-docid">{escape(row["Document ID"])}</span>')
                     url = safe_url(sources.get(row["Document ID"]))
                     if url:
                         st.link_button("View listing", url)
+                    else:
+                        st.button("No listing link", disabled=True, key=f"no_link_{index}_{row['Document ID']}")
 
 
 def render_catalog_sources(rows):
@@ -270,6 +314,16 @@ def render_catalog_sources(rows):
             st.link_button("View catalog listing", url)
     if rows:
         st.caption("Standalone status is unverified where the catalog is missing evidence.")
+
+
+def comparison_table(rows):
+    config = {
+        PRICE_COLUMN: st.column_config.NumberColumn("Price (Jan 2020)", format="$%.2f"),
+        "Document ID": st.column_config.TextColumn("Citation (doc ID)"),
+    }
+    if rows and "Selected" in rows[0]:
+        config["Selected"] = st.column_config.CheckboxColumn("Picked", width="small")
+    st.dataframe(rows, hide_index=True, width="stretch", column_config=config)
 
 
 def render_catalog_preview(container_key="scout_search"):
@@ -322,7 +376,7 @@ def render_catalog_preview(container_key="scout_search"):
     render_product_cards(display_rows, rows)
     compare_tab, sources_tab = st.tabs(["Compare", "Sources"])
     with compare_tab:
-        st.dataframe(display_rows, hide_index=True, width="stretch")
+        comparison_table(display_rows)
     with sources_tab:
         render_catalog_sources(rows)
         st.caption(f'Retrieval ID {result["request_id"]}')
@@ -356,10 +410,13 @@ def render_evaluation():
 
 
 def render_recording():
-    with st.expander("Use your voice"):
-        source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source")
+    with st.container(key="scout_voice"):
+        st.markdown("**🎙️ Speak your request**")
+        source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source",
+                          label_visibility="collapsed")
         if source == "Record":
-            chosen = st.audio_input("Record your request", sample_rate=16000, key="recording")
+            chosen = st.audio_input("Record your request", sample_rate=16000, key="recording",
+                                    label_visibility="collapsed")
         else:
             chosen = st.file_uploader("Upload audio", type=["wav", "mp3", "m4a", "ogg", "flac", "webm"],
                                       key="upload")
@@ -428,6 +485,8 @@ def render_live_search():
                     st.dataframe(transcript["segments"], hide_index=True)
         with st.popover("Search options"):
             spoken = st.toggle("Spoken response", value=True, key="spoken")
+            st.toggle("Sound effects", value=True, key="sound_effects",
+                      help="A fanfare when Scout finds games, a sad trombone when it can’t.")
             compare = st.checkbox("Also compare with web sources", key="compare")
             if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
                 st.caption("Web comparison requires a Brave Search key.")
@@ -452,6 +511,28 @@ def render_live_search():
                                        confirmed_title=title)
                     st.rerun()
         return nano_configured
+
+
+def search_outcome(result):
+    """Success when the checked answer cites catalog games; no sound while Scout waits on the user."""
+    if result.get("title_suggestions") or result.get("needs_clarification"):
+        return None
+    return "success" if result.get("citations") else "failure"
+
+
+@st.cache_data(show_spinner=False)
+def sound_effect_bytes(name):
+    path = ROOT / "assets" / SFX[name]
+    return path.read_bytes() if path.is_file() else None
+
+
+def play_sound_effect(name):
+    if not name or not st.session_state.get("sound_effects", True):
+        return
+    data = sound_effect_bytes(name)
+    if data:
+        with st.container(key="scout_sfx"):
+            st.audio(data, format="audio/wav", autoplay=True)
 
 
 def submit_live_search(request, *, compare, spoken, progress, confirmed_title=None):
@@ -480,9 +561,11 @@ def submit_live_search(request, *, compare, spoken, progress, confirmed_title=No
     except Exception:
         progress.empty()
         st.error("The search couldn’t finish. Check your API credentials and try again.")
+        play_sound_effect("failure")
         return
 
     st.session_state["result"] = result
+    st.session_state["sfx"] = search_outcome(result)
     st.session_state["submitted_request"] = request
     if spoken and "spoken_text" in result:
         if not result["spoken_text"]:
@@ -539,29 +622,101 @@ def render_live_sources(result):
         st.info("Web results did not match the catalog title or product ID.")
 
 
+def guard_summary(result):
+    """One chip per ProofAgent checkpoint group: (label, css class)."""
+    decisions = [event for event in result.get("trace", []) if event.get("check")]
+    policy_block = any(event.get("node") == "request_policy" for event in result.get("trace", []))
+    chips = []
+    for group, checks in GUARD_GROUPS.items():
+        group_decisions = [event for event in decisions if event["check"] in checks]
+        denied = [event for event in group_decisions if event.get("status") not in GUARD_ALLOWED]
+        if group == "Input" and policy_block:
+            chips.append(("Input: credential request blocked", "stop"))
+        elif denied:
+            where = denied[0].get("source_tool")
+            chips.append((f"{group}: {denied[0].get('status')}" + (f" on {where}" if where else ""), "stop"))
+        elif group_decisions:
+            masked = sum(event.get("status") == "ALLOW_MASKED" for event in group_decisions)
+            chips.append((f"{group}: {len(group_decisions)} allowed" + (f", {masked} masked" if masked else ""), "ok"))
+        else:
+            chips.append((f"{group}: not reached", "skip"))
+    return chips
+
+
+def render_guard_summary(result):
+    chips = "".join(f'<span class="{css}">{escape(label)}</span>' for label, css in guard_summary(result))
+    st.html(f'<div class="scout-guard" aria-label="ProofAgent checks"><b>🛡️ ProofAgent</b>{chips}</div>')
+
+
+def answer_picks(result):
+    """Split the ProofAgent-checked answer into cited picks and uncited notes."""
+    cited = {cite["doc_id"] for cite in result.get("citations", [])}
+    picks, notes = [], []
+    for part in result.get("answer", "").split("\n\n"):
+        match = ANSWER_LINE.match(part.strip())
+        if match and match["doc_id"] in cited:
+            picks.append(match.groupdict())
+        elif part.strip():
+            notes.append(part.strip())
+    return picks, notes
+
+
+def render_answer(result):
+    picks, notes = answer_picks(result)
+    if not picks:
+        st.write(result["answer"])
+        return
+    for number, pick in enumerate(picks, start=1):
+        st.markdown(f"**{number}. {pick['title']}** — {pick['price']} (January 2020 catalog)")
+        st.html(f'<div class="scout-quote">“{escape(pick["quote"])}”</div>'
+                f'<span class="scout-docid">Cited: {escape(pick["doc_id"])}</span>')
+    for note in notes:
+        st.caption(note)
+
+
+def render_trace(result):
+    events = []
+    for event in result["trace"]:
+        detail = ""
+        if event.get("arguments"):
+            detail = json.dumps({k: v for k, v in event["arguments"].items() if v not in (None, False)},
+                                ensure_ascii=False)
+        elif event.get("source_tool"):
+            detail = f"on {event['source_tool']}"
+        count = event.get("count")
+        events.append({"Time (UTC)": (event.get("timestamp") or "")[11:23], "Node": event.get("node") or "proofagent",
+                       "Check": event.get("check") or "", "Tool": event.get("tool") or "",
+                       "Results": "" if count is None else str(count),
+                       "Status": event.get("status") or "ok", "Detail": detail})
+    st.caption("Rows with a check are ProofAgent Nano MCP decisions.")
+    st.dataframe(events, hide_index=True, width="stretch")
+
+
 def render_live_results(result):
+    play_sound_effect(st.session_state.pop("sfx", None))
     st.subheader("Search results")
+    render_guard_summary(result)
     rows = comparison_rows(result)
-    top_rows = [row for row in rows if row["Selected"]]
+    cited = [cite["doc_id"] for cite in result.get("citations", [])]
+    top_rows = sorted((row for row in rows if row["Selected"]),
+                      key=lambda row: cited.index(row["Document ID"]) if row["Document ID"] in cited else len(cited))
     if top_rows:
-        render_product_cards(top_rows, result.get("private", {}).get("results", []))
+        render_product_cards(top_rows, result.get("private", {}).get("results", []), ranked=True)
 
     with st.container(border=True, key="scout_answer"):
         st.markdown("**Scout’s recommendation**")
-        st.write(result["answer"])
-        if st.session_state.get("speech_error"):
-            st.warning(st.session_state["speech_error"])
         if st.session_state.get("speech"):
             speech = st.session_state["speech"]
             st.audio(speech["audio"], format="audio/wav")
-            st.caption(f"AI-generated voice · {speech['duration']:.1f} seconds")
-            with st.expander("Spoken summary"):
-                st.write(speech["text"])
+            st.caption(f"🔊 “{speech['text']}” · AI-generated voice, {speech['duration']:.1f} s")
+        elif st.session_state.get("speech_error"):
+            st.warning(st.session_state["speech_error"])
+        render_answer(result)
 
     compare_tab, sources_tab, trace_tab = st.tabs(["Compare", "Sources", "Agent trace"])
     with compare_tab:
         if rows:
-            st.dataframe(rows, hide_index=True, width="stretch")
+            comparison_table(rows)
         elif not result.get("title_suggestions"):
             st.caption("No catalog candidates to compare.")
         if result.get("plan", {}).get("use_web") and not result.get("title_suggestions"):
@@ -579,9 +734,7 @@ def render_live_results(result):
     with sources_tab:
         render_live_sources(result)
     with trace_tab:
-        events = [{k: e.get(k) for k in ("node", "check", "tool", "source_tool", "status", "count", "timestamp")}
-                  for e in result["trace"]]
-        st.dataframe(events, hide_index=True, width="stretch")
+        render_trace(result)
         with st.expander("Run details"):
             st.json({key: result.get(key) for key in ("intent", "plan", "critique", "run_id")})
         st.download_button("Download run report", json.dumps(result, indent=2),
