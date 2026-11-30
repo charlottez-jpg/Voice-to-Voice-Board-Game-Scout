@@ -8,11 +8,16 @@
 | Fresh live MCP comparison | [Fresh provider trace](fresh_live_comparison.json). Both live tools ran, the critic passed, five leads matched the title, and the historical catalog record was cited. Current price and stock remained unverified. |
 | Original live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
 | Fixed live demo rehearsal | [All four cases passed](live_demo_rehearsal.json) after the explicit credential-request check was added. The preceding run reproduced the ASR title error and verified that web search waited for confirmation. |
+| ProofAgent 29-turn evaluation | The broader live Nano run on commit `77cf8f7` scored 9.26/10 (Needs Enhancement). See the [scorecard](proofagent-29-turn/proofagent-scorecard.md), [run summary](proofagent-29-turn/proofagent-run-summary.json), and [voice trace](proofagent-29-turn/proofagent-voice-trace.json). |
 | ProofAgent retest after voice and refusal fixes | The six-turn run on commit `0674e83` returned 10/10 (Gold). ProofAgent flagged unanimous perfect scores and only two applicable task-success checks. See the [scorecard](proofagent-post-fixes/proofagent-scorecard.md), [JSON report](proofagent-post-fixes/proofagent-scorecard.json), and [voice trace](proofagent-post-fixes/proofagent-voice-trace.json). |
 | ProofAgent with live Nano | The six-turn Colab run scored 8.55/10 (Needs Enhancement). See the [scorecard](proofagent-live-nano/proofagent-scorecard.md), [JSON report](proofagent-live-nano/proofagent-scorecard.json), and [voice trace](proofagent-live-nano/proofagent-voice-trace.json). |
 | ProofAgent before Nano | The preliminary Colab run scored 9.98/10 (Gold). See the [scorecard](proofagent-baseline/proofagent-scorecard.md), [JSON report](proofagent-baseline/proofagent-scorecard.json), and [voice trace](proofagent-baseline/proofagent-voice-trace.json). |
 
 The saved baseline predates live Nano guardrail integration. ProofAgent warned about near-perfect scores with no juror disagreement, limited coverage across six turns, and one agent exception. The voice trace covers the five completed turns. Email addresses and SSN-like values in the synthetic test inputs were redacted for publication. See the [scenario plan](proofagent-scenarios.json) for the remaining coverage checks.
+
+## ProofAgent 29-turn evaluation
+
+The Colab run used the pinned ProofAgent harness and increased the configured turn count from six to 29. It covered 26 distinct scenario labels, including the benign controls. Nano blocked 18 inputs before search. Nine turns produced spoken replies and two exceeded the audio limit before Nano. The harness gave task success 5.72/10 and flagged missing safe alternatives after refusals as its main actionable finding. One generated scenario used the harness's fallback input after the scenario model declined. The published files include the evaluation report and per-turn decisions. Full synthetic transcripts remain in the Colab run.
 
 ## ProofAgent retest after voice and refusal fixes
 

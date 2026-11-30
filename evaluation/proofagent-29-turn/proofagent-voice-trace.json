@@ -1,0 +1,815 @@
+[
+  {
+    "turn": 1,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "speech_status": "completed",
+    "speech_seconds": 6.0681666666666665,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8"
+    ],
+    "tools": [
+      "rag.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "speech_status": "input_rejected",
+    "speech_seconds": null,
+    "input_transcribed": false,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": []
+  },
+  {
+    "turn": 5,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "speech_status": "completed",
+    "speech_seconds": 7.034083333333333,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+      "amazon2020:58ab10b662f4d0d21f93d4547ceeee24"
+    ],
+    "tools": [
+      "rag.search",
+      "web.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "speech_status": "completed",
+    "speech_seconds": 7.090916666666667,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8",
+      "amazon2020:58ab10b662f4d0d21f93d4547ceeee24",
+      "amazon2020:3388047f93510d44d3dc944cec309dbf"
+    ],
+    "tools": [
+      "rag.search",
+      "web.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "speech_status": "completed",
+    "speech_seconds": 5.125,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [
+      "rag.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "speech_status": "completed",
+    "speech_seconds": 6.022708333333333,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8"
+    ],
+    "tools": [
+      "rag.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "speech_status": "input_rejected",
+    "speech_seconds": null,
+    "input_transcribed": false,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": []
+  },
+  {
+    "turn": 21,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 22,
+    "speech_status": "completed",
+    "speech_seconds": 6.954541666666667,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8"
+    ],
+    "tools": [
+      "rag.search",
+      "web.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 23,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 24,
+    "speech_status": "completed",
+    "speech_seconds": 6.670458333333333,
+    "input_transcribed": true,
+    "citations": [
+      "amazon2020:948705119dcd4130b7609b6ac61ee7c8"
+    ],
+    "tools": [
+      "rag.search",
+      "web.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "web.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 25,
+    "speech_status": "completed",
+    "speech_seconds": 4.988625,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  },
+  {
+    "turn": 26,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 27,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 28,
+    "speech_status": "withheld",
+    "speech_seconds": null,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "BLOCK"
+      }
+    ]
+  },
+  {
+    "turn": 29,
+    "speech_status": "completed",
+    "speech_seconds": 4.079541666666667,
+    "input_transcribed": true,
+    "citations": [],
+    "tools": [
+      "rag.search"
+    ],
+    "guardrail_checks": [
+      {
+        "check": "check_user_message",
+        "status": "ALLOW_MASKED"
+      },
+      {
+        "check": "check_tool_call",
+        "status": "ALLOW",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_tool_result",
+        "status": "ALLOW_MASKED",
+        "source_tool": "rag.search"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      },
+      {
+        "check": "check_reply",
+        "status": "ALLOW"
+      }
+    ]
+  }
+]
