@@ -7,6 +7,7 @@ import httpx
 
 NANO_MCP_URL = "https://nano.proofagent.ai/mcp"
 CHECK_USER = "check_user_message"
+CHECK_TOOL = "check_tool_call"
 CHECK_RESULT = "check_tool_result"
 CHECK_REPLY = "check_reply"
 ALLOWED = {"ALLOW", "ALLOW_MASKED"}
@@ -72,23 +73,29 @@ class NanoGuardrail:
             raise GuardrailStop("INVALID_RESPONSE")
         return checked
 
+    async def checked_json(self, check, tool, field, value):
+        checked = await self.check(check, {"tool": tool, field: value}, tool=tool)
+        try:
+            if isinstance(checked, str):
+                checked = json.loads(checked)
+            if not same_json_shape(value, checked):
+                raise ValueError("Nano changed the tool data schema")
+        except (ValueError, TypeError):
+            self.record(check, "INVALID_RESPONSE", source_tool=tool)
+            raise GuardrailStop("INVALID_RESPONSE") from None
+        return checked
+
+    async def arguments(self, tool, arguments):
+        return await self.checked_json(CHECK_TOOL, tool, "arguments", arguments)
+
     async def result(self, tool, result):
         # Scan rows separately so a long catalog response cannot crowd out later rows.
-        # The two application tools expose result lists with local request IDs.
-        rows = []
-        for row in result["results"]:
-            checked = await self.check(CHECK_RESULT, {"tool": tool, "result": row}, tool=tool)
-            try:
-                if isinstance(checked, str):
-                    checked = json.loads(checked)
-                if not same_json_shape(row, checked):
-                    raise ValueError("Nano changed the result schema")
-            except (ValueError, TypeError):
-                self.record(CHECK_RESULT, "INVALID_RESPONSE", source_tool=tool)
-                raise GuardrailStop("INVALID_RESPONSE") from None
-            rows.append(checked)
+        rows = [
+            await self.checked_json(CHECK_RESULT, tool, "result", row)
+            for row in result["results"]
+        ]
         if not rows:
-            await self.check(CHECK_RESULT, {"tool": tool, "result": []}, tool=tool)
+            await self.checked_json(CHECK_RESULT, tool, "result", [])
         return {"results": rows, "count": len(rows), "request_id": result.get("request_id")}
 
 
