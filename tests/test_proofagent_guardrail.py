@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from graph_workflow import Intent, build_graph, run_assistant, run_guarded_turn
-from proofagent_guardrail import CHECK_REPLY, CHECK_RESULT, CHECK_USER, NanoGuardrail
+from proofagent_guardrail import CHECK_REPLY, CHECK_RESULT, CHECK_TOOL, CHECK_USER, NanoGuardrail
 from scripts.run_demo_checks import DemoModel
 
 
@@ -43,7 +43,8 @@ class FixtureNano:
 
 
 def allow(name, args):
-    return {"action": "ALLOW", "use_this": args["result"] if name == CHECK_RESULT else args["text"]}
+    field = {CHECK_RESULT: "result", CHECK_TOOL: "arguments"}.get(name, "text")
+    return {"action": "ALLOW", "use_this": args[field]}
 
 
 class GuardrailTests(unittest.IsolatedAsyncioTestCase):
@@ -54,8 +55,8 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
         accepted_queries = []
 
         async def tool(name, args):
-            tools_called.append(name)
-            return await guardrail.result(name, {"results": [ROW if name == "rag.search" else LEAD]})
+            tools_called.append((name, args))
+            return {"results": [ROW if name == "rag.search" else LEAD]}
 
         async def run_graph(query):
             accepted_queries.append(query)
@@ -63,7 +64,7 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
                 search_query=query, players=2, cooperative_only=True,
                 current_requested=current, product_title=ROW["title"] if current else None,
             )
-            graph = build_graph(DemoModel(intent), tool)
+            graph = build_graph(DemoModel(intent), tool, guardrail=guardrail)
             return await graph.ainvoke({"query": query, "trace": []})
 
         result = await run_guarded_turn(
@@ -75,6 +76,9 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
         def decide(name, args):
             if name == CHECK_USER:
                 return {"action": "ALLOW_MASKED", "use_this": "Masked fixture request"}
+            if name == CHECK_TOOL:
+                checked = {**args["arguments"], "query": "Approved catalog query"}
+                return {"action": "ALLOW_MASKED", "use_this": json.dumps(checked)}
             if name == CHECK_RESULT:
                 checked = {**args["result"], "features": "Cooperative play for two. [MASKED]"}
                 return {"action": "ALLOW_MASKED", "use_this": checked}
@@ -82,13 +86,15 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
 
         result, calls, tools, queries = await self.turn(decide)
         self.assertEqual(queries, ["Masked fixture request"])
-        self.assertEqual(tools, ["rag.search"])
-        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_RESULT, CHECK_REPLY, CHECK_REPLY])
+        self.assertEqual([name for name, _ in tools], ["rag.search"])
+        self.assertEqual(tools[0][1]["query"], "Approved catalog query")
+        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_TOOL, CHECK_RESULT, CHECK_REPLY, CHECK_REPLY])
+        self.assertNotIn("Masked fixture request", json.dumps(result))
         self.assertEqual(result["private"]["results"][0]["features"], "Cooperative play for two. [MASKED]")
         self.assertNotIn("Unchecked source text", json.dumps(result))
         self.assertIn("Fixture Game", result["spoken_text"])
         self.assertEqual([event["status"] for event in result["trace"] if "check" in event],
-                         ["ALLOW_MASKED", "ALLOW_MASKED", "ALLOW", "ALLOW"])
+                         ["ALLOW_MASKED", "ALLOW_MASKED", "ALLOW_MASKED", "ALLOW", "ALLOW"])
 
     async def test_rejected_input_never_runs_model_or_tools(self):
         for action in ("BLOCK", "NEEDS_REVIEW", "UNKNOWN"):
@@ -107,9 +113,30 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
             return allow(name, args)
 
         result, calls, tools, _ = await self.turn(decide, current=True)
-        self.assertEqual(tools, ["rag.search", "web.search"])
-        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_RESULT, CHECK_RESULT])
+        self.assertEqual([name for name, _ in tools], ["rag.search", "web.search"])
+        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_TOOL, CHECK_RESULT, CHECK_TOOL, CHECK_RESULT])
         self.assertNotIn("Fixture Game", json.dumps(result))
+
+    async def test_blocked_web_arguments_prevent_search_from_running(self):
+        def decide(name, args):
+            if name == CHECK_TOOL and args["tool"] == "web.search":
+                return {"action": "BLOCK"}
+            return allow(name, args)
+
+        result, calls, tools, _ = await self.turn(decide, current=True)
+        self.assertEqual([name for name, _ in tools], ["rag.search"])
+        self.assertEqual([name for name, _ in calls], [CHECK_USER, CHECK_TOOL, CHECK_RESULT, CHECK_TOOL])
+        self.assertEqual(result["trace"][-1]["status"], "BLOCK")
+
+    async def test_invalid_masked_arguments_prevent_search_from_running(self):
+        def decide(name, args):
+            if name == CHECK_TOOL:
+                return {"action": "ALLOW_MASKED", "use_this": {"query": "improper shape"}}
+            return allow(name, args)
+
+        result, _, tools, _ = await self.turn(decide)
+        self.assertFalse(tools)
+        self.assertEqual(result["trace"][-1]["status"], "INVALID_RESPONSE")
 
     async def test_masked_reply_hides_original_evidence(self):
         def decide(name, args):

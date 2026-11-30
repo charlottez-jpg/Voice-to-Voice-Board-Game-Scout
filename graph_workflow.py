@@ -110,7 +110,14 @@ def reconcile_web_leads(web, catalog_row):
             "unmatched_count": len(web.get("results", [])) - len(matches)}
 
 
-def build_graph(llm,call_tool):
+def build_graph(llm,call_tool,*,guardrail=None):
+    async def search(name, args):
+        if guardrail is None:
+            return args, await call_tool(name, args)
+        args = await guardrail.arguments(name, args)
+        result = await call_tool(name, args)
+        return args, await guardrail.result(name, result)
+
     async def ask(node,schema,payload):
         return await llm.with_structured_output(schema,method="function_calling").ainvoke([
             ("system",PROMPTS[node]),("human",json.dumps(payload,ensure_ascii=False))])
@@ -134,7 +141,7 @@ def build_graph(llm,call_tool):
         args={"query":i["search_query"],"k":5,"players":i["players"],
               "cooperative_only":i["cooperative_only"],"exclude_expansions":True,
               "max_price":None if i["current_requested"] else i["max_price"]}
-        private=await call_tool("rag.search",args)
+        args,private=await search("rag.search",args)
         web={"results":[],"count":0,"not_requested":True}
         if i["product_title"] and s["plan"]["use_web"]:
             expected_title=canonical_title(i["product_title"])
@@ -146,9 +153,9 @@ def build_graph(llm,call_tool):
         if s["plan"]["use_web"] and private.get("results"):
             q=('"'+private["results"][0]["title"]+'" board game buy price availability US')[:600]
             try:
-                raw_web=await call_tool("web.search",{"query":q,"count":5})
+                web_args,raw_web=await search("web.search",{"query":q,"count":5})
                 web=reconcile_web_leads(raw_web,private["results"][0])
-                trace.append(event("retrieve",tool="web.search",arguments={"query":q,"count":5},
+                trace.append(event("retrieve",tool="web.search",arguments=web_args,
                                    count=web["count"],unmatched_count=web["unmatched_count"],
                                    request_id=web.get("request_id")))
             except GuardrailStop:
@@ -267,9 +274,20 @@ async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
     except GuardrailStop as error:
         result = withheld_result(error.action)
 
-    result["trace"] = sorted(
-        [*result["trace"], *guardrail.decisions], key=lambda item: item["timestamp"],
-    )
+    # Only the checked reply, tool evidence, and execution metadata are published.
+    result.pop("query", None)
+    result.pop("draft", None)
+    summaries = {
+        "intent": ("players", "max_price", "cooperative_only", "current_requested", "compare_web", "unsafe"),
+        "plan": ("use_web",),
+        "critique": ("passed",),
+    }
+    for node, fields in summaries.items():
+        if node in result:
+            result[node] = {key: result[node][key] for key in fields}
+    trace_fields = ("node", "timestamp", "tool", "arguments", "request_id", "count", "unmatched_count", "status")
+    trace = [{key: item[key] for key in trace_fields if key in item} for item in result["trace"]]
+    result["trace"] = sorted([*trace, *guardrail.decisions], key=lambda item: item["timestamp"])
     return result
 
 
@@ -291,29 +309,33 @@ async def run_assistant(query, root, llm=None, *, include_speech=False):
         params = StdioServerParameters(
             command=sys.executable, args=[str(root / "mcp_server.py")], env=env,
         )
-        async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as session:
-                await session.initialize()
-                names = {tool.name for tool in (await session.list_tools()).tools}
-                if not {"rag.search", "web.search"} <= names:
-                    raise RuntimeError("Board Game Scout MCP tools are missing")
+        artifacts = root / "artifacts"
+        artifacts.mkdir(exist_ok=True)
+        # A notebook's stderr stream may not expose a subprocess file descriptor.
+        with (artifacts / "graph_mcp_stderr.log").open("a") as errlog:
+            async with stdio_client(params, errlog=errlog) as (read, write):
+                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as session:
+                    await session.initialize()
+                    names = {tool.name for tool in (await session.list_tools()).tools}
+                    if not {"rag.search", "web.search"} <= names:
+                        raise RuntimeError("Board Game Scout MCP tools are missing")
 
-                async def call_tool(name, args):
-                    response = await session.call_tool(name, args)
-                    if response.isError:
-                        raise RuntimeError("MCP tool failed: " + name)
-                    payload = response.structuredContent or json.loads(
-                        next(item.text for item in response.content if item.type == "text")
-                    )
-                    return await guardrail.result(name, payload)
+                    async def call_tool(name, args):
+                        response = await session.call_tool(name, args)
+                        if response.isError:
+                            raise RuntimeError("MCP tool failed: " + name)
+                        payload = response.structuredContent or json.loads(
+                            next(item.text for item in response.content if item.type == "text")
+                        )
+                        return payload
 
-                app = build_graph(llm if llm is not None else make_llm(), call_tool)
-                try:
-                    return await app.ainvoke({"query": checked_query, "trace": []},
-                                             config={"recursion_limit": 20})
-                except GuardrailStop as error:
-                    # Let the tool session close before propagating the decision.
-                    stopped = error
+                    app = build_graph(llm if llm is not None else make_llm(), call_tool, guardrail=guardrail)
+                    try:
+                        return await app.ainvoke({"query": checked_query, "trace": []},
+                                                 config={"recursion_limit": 20})
+                    except GuardrailStop as error:
+                        # Let the tool session close before propagating the decision.
+                        stopped = error
         raise stopped
 
     connected = False
