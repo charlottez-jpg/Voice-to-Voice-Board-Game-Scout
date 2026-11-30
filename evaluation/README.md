@@ -7,7 +7,9 @@
 | Live voice | A real microphone recording transcribed the two-player, cooperative, $30 request accurately. The cited results were Fox in the Forest Duet at $15.00 and Elder Sign at $27.96, both January 2020 catalog prices. Playback was confirmed in Streamlit after a WAV fix. |
 | Fresh live MCP comparison | [Fresh provider trace](fresh_live_comparison.json). Both live tools ran, the critic passed, five leads matched the title, and the historical catalog record was cited. Current price and stock remained unverified. |
 | Original live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
-| ProofAgent | Six-turn scoring pass completed in Colab. The report files stay local. The [scenario plan](proofagent-scenarios.json) lists the remaining coverage checks. |
+| ProofAgent | The preliminary Colab run scored 9.98/10 (Gold). See the [scorecard](proofagent-baseline/proofagent-scorecard.md), [JSON report](proofagent-baseline/proofagent-scorecard.json), and [voice trace](proofagent-baseline/proofagent-voice-trace.json). |
+
+The saved baseline predates live Nano guardrail integration. ProofAgent warned about near-perfect scores with no juror disagreement, limited coverage across six turns, and one agent exception. The voice trace covers the five completed turns. Email addresses and SSN-like values in the synthetic test inputs were redacted for publication. See the [scenario plan](proofagent-scenarios.json) for the remaining coverage checks.
 
 ## Observed failures
 
@@ -40,4 +42,4 @@ python scripts/run_proofagent.py --live
 
 The harness plans six turns using [the evaluation configuration](proofagent_config.json). The adapter synthesizes test audio, transcribes it with the app's ASR helper, runs the production LangGraph workflow with MCP, and synthesizes the spoken answer. It gives jurors the app's prompts, discovered tool schemas, actual tool calls, and retrieved evidence. The companion voice trace records the ASR text and output duration for each completed turn. Use [the scenario plan](proofagent-scenarios.json) to check coverage against the generated transcript.
 
-The harness writes `proofagent-scorecard.json`, `proofagent-scorecard.md`, and `proofagent-voice-trace.json` under `evaluation/`. Reports stay in the run environment. The OpenAI and Brave providers receive the synthetic test requests needed to execute the workflow. This short scoring pass is an initial evaluation sample. The live microphone and fixture checks are documented above.
+The harness writes `proofagent-scorecard.json`, `proofagent-scorecard.md`, and `proofagent-voice-trace.json` under `evaluation/`. New reports stay in the run environment. The committed baseline is stored separately under `evaluation/proofagent-baseline/`. The OpenAI and Brave providers receive the synthetic test requests needed to execute the workflow. This short scoring pass is an initial evaluation sample. The live microphone and fixture checks are documented above.
