@@ -292,7 +292,10 @@ def render_live_search():
                 st.caption("Web comparison requires a Brave Search key.")
             st.button("Clear search", key="clear", on_click=reset_search)
         st.caption("Search sends your request, retrieved evidence, and reply to ProofAgent for safety checks.")
-        if st.button("Find games", type="primary", disabled=not request.strip(), key="search"):
+        nano_configured = bool(os.getenv("NANO_KEY", "").strip())
+        if not nano_configured:
+            st.warning("Configure NANO_KEY to enable protected live recommendations.")
+        if st.button("Find games", type="primary", disabled=not nano_configured or not request.strip(), key="search"):
             clear_results()
             try:
                 task = request.strip()
