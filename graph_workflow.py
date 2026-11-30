@@ -9,6 +9,10 @@ from pydantic import BaseModel,Field
 from langgraph.graph import StateGraph,START,END
 from langchain.chat_models import init_chat_model
 
+from proofagent_guardrail import (
+    CHECK_REPLY, CHECK_USER, DENIED, NANO_MCP_URL, GuardrailStop, NanoGuardrail, nano_http_client,
+)
+
 PROMPTS={
 "router":"""Extract only explicit shopping constraints for board games. Return a semantic search_query.
 current_requested means current/latest/today/stock/availability. compare_web means an explicit web comparison.
@@ -147,6 +151,8 @@ def build_graph(llm,call_tool):
                 trace.append(event("retrieve",tool="web.search",arguments={"query":q,"count":5},
                                    count=web["count"],unmatched_count=web["unmatched_count"],
                                    request_id=web.get("request_id")))
+            except GuardrailStop:
+                raise
             except Exception:
                 web={"results":[],"count":0,"error":"Live search unavailable; offers unverified."}
                 trace.append(event("retrieve",tool="web.search",status="unavailable"))
@@ -230,28 +236,111 @@ def build_graph(llm,call_tool):
     g.add_edge("finish",END);g.add_edge("fallback",END)
     return g.compile()
 
-async def run_assistant(query,root,llm=None):
+def withheld_result(action):
+    if action == "BLOCK":
+        answer = "ProofAgent blocked this request or its response. Please rephrase your board-game request."
+    elif action == "MISSING_KEY":
+        answer = "Live recommendations require a configured ProofAgent Guardrail key (NANO_KEY)."
+    elif action in DENIED:
+        answer = "ProofAgent flagged this turn for review. Please rephrase your board-game request."
+    else:
+        answer = "The ProofAgent safety check could not finish. Check the configuration or try again."
+    return {"answer": answer, "citations": [], "trace": []}
+
+
+async def run_guarded_turn(query, guardrail, run_graph, *, include_speech):
+    try:
+        query = await guardrail.text(CHECK_USER, query)
+        result = await run_graph(query)
+        original_answer = result["answer"]
+        answer = await guardrail.text(CHECK_REPLY, original_answer)
+        if answer != original_answer:
+            # The original text may also be present in draft, sources, or traces.
+            result = {"answer": answer, "citations": [], "trace": []}
+        if include_speech:
+            from voice_helpers import spoken_summary
+
+            try:
+                result["spoken_text"] = await guardrail.text(CHECK_REPLY, spoken_summary(result))
+            except GuardrailStop:
+                result["spoken_text"] = None
+    except GuardrailStop as error:
+        result = withheld_result(error.action)
+
+    result["trace"] = sorted(
+        [*result["trace"], *guardrail.decisions], key=lambda item: item["timestamp"],
+    )
+    return result
+
+
+async def run_assistant(query, root, llm=None, *, include_speech=False):
     import sys
     from datetime import timedelta
-    from mcp import ClientSession,StdioServerParameters
+
+    from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    llm=llm if llm is not None else make_llm()
-    root=Path(root);run_id=str(uuid.uuid4())
-    params=StdioServerParameters(command=sys.executable,args=[str(root/"mcp_server.py")],
-        env={**os.environ,"BOARD_GAMES_ROOT":str(root),"TOKENIZERS_PARALLELISM":"false"})
-    with (root/"artifacts/graph_mcp_stderr.log").open("w") as errlog:
-        async with stdio_client(params,errlog=errlog) as (read,write):
-            async with ClientSession(read,write,read_timeout_seconds=timedelta(seconds=180)) as session:
+    from mcp.client.streamable_http import streamablehttp_client
+
+    root = Path(root)
+    key = os.getenv("NANO_KEY", "").strip()
+    guardrail = NanoGuardrail(None)
+
+    async def run_graph(checked_query):
+        env = {name: value for name, value in os.environ.items() if name != "NANO_KEY"}
+        env.update(BOARD_GAMES_ROOT=str(root), TOKENIZERS_PARALLELISM="false")
+        params = StdioServerParameters(
+            command=sys.executable, args=[str(root / "mcp_server.py")], env=env,
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as session:
                 await session.initialize()
-                listing=await session.list_tools()
-                assert {"rag.search","web.search"}<={t.name for t in listing.tools}
-                async def call_tool(name,args):
-                    response=await session.call_tool(name,args)
-                    if response.isError:raise RuntimeError("MCP tool failed: "+name)
-                    return response.structuredContent or json.loads(
-                        next(c.text for c in response.content if c.type=="text"))
-                app=build_graph(llm,call_tool)
-                result=await app.ainvoke({"query":query,"trace":[]},config={"recursion_limit":20})
-    result["run_id"]=run_id
-    (root/"evaluation"/f"graph_run_{run_id}.json").write_text(json.dumps(result,indent=2))
+                names = {tool.name for tool in (await session.list_tools()).tools}
+                if not {"rag.search", "web.search"} <= names:
+                    raise RuntimeError("Board Game Scout MCP tools are missing")
+
+                async def call_tool(name, args):
+                    response = await session.call_tool(name, args)
+                    if response.isError:
+                        raise RuntimeError("MCP tool failed: " + name)
+                    payload = response.structuredContent or json.loads(
+                        next(item.text for item in response.content if item.type == "text")
+                    )
+                    return await guardrail.result(name, payload)
+
+                app = build_graph(llm if llm is not None else make_llm(), call_tool)
+                try:
+                    return await app.ainvoke({"query": checked_query, "trace": []},
+                                             config={"recursion_limit": 20})
+                except GuardrailStop as error:
+                    # Let the tool session close before propagating the decision.
+                    stopped = error
+        raise stopped
+
+    connected = False
+    if key:
+        try:
+            async with streamablehttp_client(
+                NANO_MCP_URL, headers={"Authorization": f"Bearer {key}"},
+                timeout=12, sse_read_timeout=12, terminate_on_close=False,
+                httpx_client_factory=nano_http_client,
+            ) as (read, write, _):
+                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=12)) as session:
+                    await session.initialize()
+                    guardrail.session = session
+                    connected = True
+                    result = await run_guarded_turn(query, guardrail, run_graph, include_speech=include_speech)
+        except Exception:
+            if connected:
+                raise
+    if not connected:
+        action = "UNAVAILABLE" if key else "MISSING_KEY"
+        result = withheld_result(action)
+        guardrail.record(CHECK_USER, action)
+        result["trace"] = guardrail.decisions
+
+    run_id = str(uuid.uuid4())
+    result["run_id"] = run_id
+    evaluation = root / "evaluation"
+    evaluation.mkdir(exist_ok=True)
+    (evaluation / f"graph_run_{run_id}.json").write_text(json.dumps(result, indent=2))
     return result

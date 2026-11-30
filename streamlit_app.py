@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from graph_workflow import run_assistant
-from voice_helpers import comparison_rows, safe_url, spoken_summary, synthesize, transcribe
+from voice_helpers import comparison_rows, safe_url, synthesize, transcribe
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
 RESULT_KEYS = ("result", "speech", "speech_error")
@@ -90,7 +90,7 @@ def clear_results():
 
 def reset_search():
     clear_results()
-    for key in ("query", "asr", "recording", "upload", "audio_source", "submitted_request"):
+    for key in ("query", "asr", "recording", "upload", "audio_source"):
         st.session_state.pop(key, None)
 
 
@@ -266,7 +266,6 @@ def render_recording():
                 with st.spinner("Transcribing…"):
                     transcript = transcribe(chosen.getvalue(), chosen.name)
                 clear_results()
-                st.session_state.pop("submitted_request", None)
                 st.session_state["asr"] = transcript
                 st.session_state["query"] = transcript["text"]
             except Exception as error:
@@ -281,29 +280,35 @@ def render_live_search():
             "Search board games", key="query", height=85,
             placeholder="Try: a cooperative game for two players under $30",
         )
-        if st.session_state.get("asr"):
+        if transcript := st.session_state.get("asr"):
             st.caption("Transcript ready. You can edit it before searching.")
+            if transcript["segments"]:
+                with st.expander("Transcript timestamps"):
+                    st.dataframe(transcript["segments"], hide_index=True)
         with st.popover("Search options"):
             spoken = st.toggle("Spoken response", value=True, key="spoken")
             compare = st.checkbox("Also compare with web sources", key="compare")
             if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
                 st.caption("Web comparison requires a Brave Search key.")
             st.button("Clear search", key="clear", on_click=reset_search)
+        st.caption("Search sends your request, retrieved evidence, and reply to ProofAgent for safety checks.")
         if st.button("Find games", type="primary", disabled=not request.strip(), key="search"):
             clear_results()
-            st.session_state["submitted_request"] = request.strip()
             try:
                 task = request.strip()
                 if compare:
                     task += " Also compare with live web sources; treat search snippets as unverified leads."
                 with st.spinner("Finding games and checking their evidence…"):
-                    result = asyncio.run(run_assistant(task, ROOT))
+                    result = asyncio.run(run_assistant(task, ROOT, include_speech=spoken))
                 st.session_state["result"] = result
-                if spoken:
-                    try:
-                        st.session_state["speech"] = synthesize(spoken_summary(result))
-                    except Exception:
-                        st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
+                if spoken and "spoken_text" in result:
+                    if result["spoken_text"]:
+                        try:
+                            st.session_state["speech"] = synthesize(result["spoken_text"])
+                        except Exception:
+                            st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
+                    else:
+                        st.session_state["speech_error"] = "ProofAgent withheld the spoken summary."
             except Exception:
                 st.error("The search couldn’t finish. Check your API credentials and try again.")
 
@@ -336,7 +341,6 @@ def render_live_sources(result):
 
 def render_live_results(result):
     st.subheader("Search results")
-    st.caption(st.session_state.get("submitted_request", ""))
     rows = comparison_rows(result)
     top_rows = [row for row in rows if row["Selected"]]
     if top_rows:
@@ -363,14 +367,11 @@ def render_live_results(result):
     with sources_tab:
         render_live_sources(result)
     with trace_tab:
-        events = [{k: e.get(k) for k in ("node", "tool", "status", "count", "timestamp")}
+        events = [{k: e.get(k) for k in ("node", "check", "tool", "source_tool", "status", "count", "timestamp")}
                   for e in result["trace"]]
         st.dataframe(events, hide_index=True, width="stretch")
         with st.expander("Run details"):
             st.json({key: result.get(key) for key in ("intent", "plan", "critique", "run_id")})
-            transcript = st.session_state.get("asr")
-            if transcript and transcript["segments"]:
-                st.dataframe(transcript["segments"], hide_index=True)
         st.download_button("Download run report", json.dumps(result, indent=2),
                            file_name="board_game_run.json", mime="application/json", key="download")
 

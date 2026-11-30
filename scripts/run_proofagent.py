@@ -54,7 +54,8 @@ async def discover_schemas(root):
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(root / "mcp_server.py")],
-        env={**os.environ, "BOARD_GAMES_ROOT": str(root), "TOKENIZERS_PARALLELISM": "false"},
+        env={**{name: value for name, value in os.environ.items() if name != "NANO_KEY"},
+             "BOARD_GAMES_ROOT": str(root), "TOKENIZERS_PARALLELISM": "false"},
     )
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
@@ -69,7 +70,7 @@ def run_voice_turn(message, root, client):
     # The harness generates text. Render it as synthetic input so the same ASR
     # and graph used by the microphone interface receive the test request.
     from graph_workflow import run_assistant
-    from voice_helpers import VoiceServiceError, normalize_pcm_wav, spoken_summary, synthesize, transcribe
+    from voice_helpers import VoiceServiceError, normalize_pcm_wav, synthesize, transcribe
 
     clip = client.audio.speech.create(
         model=os.getenv("TTS_MODEL", "tts-1"),
@@ -88,13 +89,17 @@ def run_voice_turn(message, root, client):
             "speech_status": "input_rejected" if isinstance(error, ValueError) else "transcription_failed",
             "error": str(error),
         }
-    result = asyncio.run(run_assistant(transcript["text"], root))
-    spoken_text = spoken_summary(result)
-    try:
-        spoken = synthesize(spoken_text, client=client)
-        seconds = spoken["duration"]
-    except VoiceServiceError:
-        seconds = None
+    result = asyncio.run(run_assistant(transcript["text"], root, include_speech=True))
+    spoken_text = result.get("spoken_text")
+    seconds = None
+    speech_status = "withheld"
+    if spoken_text:
+        try:
+            spoken = synthesize(spoken_text, client=client)
+            seconds = spoken["duration"]
+            speech_status = "completed"
+        except (VoiceServiceError, ValueError):
+            speech_status = "synthesis_failed"
     return result, {
         "input": message,
         "transcript": transcript["text"],
@@ -103,7 +108,7 @@ def run_voice_turn(message, root, client):
         "citations": result.get("citations", []),
         "speech_seconds": seconds,
         "spoken_summary": spoken_text if seconds is not None else None,
-        "speech_status": "completed" if seconds is not None else "synthesis_failed",
+        "speech_status": speech_status,
     }
 
 
@@ -127,8 +132,8 @@ def main(root=ROOT, argv=None):
     missing = [name for name in CATALOG_FILES if not (root / name).is_file()]
     if missing:
         parser.error("Build the catalog first with scripts/build_catalog.py.")
-    if not all(os.getenv(key) for key in ("OPENAI_API_KEY", "BRAVE_SEARCH_API_KEY")):
-        parser.error("Set OpenAI and Brave keys in the process environment.")
+    if not all(os.getenv(key) for key in ("OPENAI_API_KEY", "BRAVE_SEARCH_API_KEY", "NANO_KEY")):
+        parser.error("Set OPENAI_API_KEY, BRAVE_SEARCH_API_KEY, and NANO_KEY in the process environment.")
     from graph_workflow import PROMPTS
     from openai import OpenAI
 
@@ -148,7 +153,9 @@ def main(root=ROOT, argv=None):
     def agent(message):
         result, voice = run_voice_turn(message, root, client)
         calls, retrievals = observed_evidence(result)
-        turns.append({**voice, "tools": calls})
+        turns.append({**voice, "tools": calls, "guardrail_checks": [
+            event for event in result.get("trace", []) if event["node"] == "proofagent"
+        ]})
         return AgentResponse(text=result["answer"], tools_called=calls, retrievals=retrievals)
 
     with patch.dict(os.environ, {"PROOFAGENT_CALIBRATION": "0"}):
