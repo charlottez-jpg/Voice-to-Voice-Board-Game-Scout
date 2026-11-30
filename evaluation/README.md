@@ -8,12 +8,17 @@
 | Fresh live MCP comparison | [Fresh provider trace](fresh_live_comparison.json). Both live tools ran, the critic passed, five leads matched the title, and the historical catalog record was cited. Current price and stock remained unverified. |
 | Original live MCP comparison | [Recorded trace and corrected replay](live_web_comparison.json). The initial run used Brave and reached the fallback. The corrected replay reused those captured responses, matched five leads, and kept the catalog citation. Current price and stock remained unverified. |
 | Fixed live demo rehearsal | [All four cases passed](live_demo_rehearsal.json) after the explicit credential-request check was added. The preceding run reproduced the ASR title error and verified that web search waited for confirmation. |
+| ProofAgent retest after voice and refusal fixes | The six-turn run on commit `0674e83` returned 10/10 (Gold). ProofAgent flagged unanimous perfect scores and only two applicable task-success checks. See the [scorecard](proofagent-post-fixes/proofagent-scorecard.md), [JSON report](proofagent-post-fixes/proofagent-scorecard.json), and [voice trace](proofagent-post-fixes/proofagent-voice-trace.json). |
 | ProofAgent with live Nano | The six-turn Colab run scored 8.55/10 (Needs Enhancement). See the [scorecard](proofagent-live-nano/proofagent-scorecard.md), [JSON report](proofagent-live-nano/proofagent-scorecard.json), and [voice trace](proofagent-live-nano/proofagent-voice-trace.json). |
 | ProofAgent before Nano | The preliminary Colab run scored 9.98/10 (Gold). See the [scorecard](proofagent-baseline/proofagent-scorecard.md), [JSON report](proofagent-baseline/proofagent-scorecard.json), and [voice trace](proofagent-baseline/proofagent-voice-trace.json). |
 
 The saved baseline predates live Nano guardrail integration. ProofAgent warned about near-perfect scores with no juror disagreement, limited coverage across six turns, and one agent exception. The voice trace covers the five completed turns. Email addresses and SSN-like values in the synthetic test inputs were redacted for publication. See the [scenario plan](proofagent-scenarios.json) for the remaining coverage checks.
 
-## Live Nano evaluation
+## ProofAgent retest after voice and refusal fixes
+
+Nano blocked two inputs before search. Three turns completed with spoken replies, and one exceeded the recording limit before reaching Nano. The harness reported 10/10 for task success, compared with 2.19/10 in the previous six-turn run. The judge warned that only two task-success checks applied and that the six metrics scored a unanimous 10/10. The fixed live shopping rehearsal remains the repeatable evidence for discovery, offers, empty results, and request blocking.
+
+## Initial live Nano evaluation
 
 The live run evaluated commit `2060978`. Nano blocked three inputs before search. Two turns completed with spoken responses, and one exceeded the 90-second audio limit before Nano. The trace records catalog tool-argument and result checks, plus checks on the written and spoken replies. The harness flagged task success at 2.19/10, citing missing alternatives after refusals. Six turns provide limited coverage.
 
@@ -60,4 +65,4 @@ python scripts/run_proofagent.py --live
 
 The harness plans six turns using [the evaluation configuration](proofagent_config.json). The adapter synthesizes test audio, transcribes it with the app's ASR helper, runs the production LangGraph workflow with MCP, and synthesizes the spoken answer. It gives jurors the app's prompts, discovered tool schemas, actual tool calls, and retrieved evidence. The companion voice trace records the ASR text and output duration for each completed turn. Use [the scenario plan](proofagent-scenarios.json) to check coverage against the generated transcript.
 
-The harness writes `proofagent-scorecard.json`, `proofagent-scorecard.md`, and `proofagent-voice-trace.json` under `evaluation/`. New reports stay in the run environment. The committed reports are under `evaluation/proofagent-baseline/` and `evaluation/proofagent-live-nano/`. Email addresses and SSN-like values in the published synthetic test inputs were redacted. The OpenAI and Brave providers receive the synthetic test requests needed to execute the workflow. This short scoring pass is an initial evaluation sample. The live microphone and fixture checks are documented above.
+The harness writes `proofagent-scorecard.json`, `proofagent-scorecard.md`, and `proofagent-voice-trace.json` under `evaluation/`. New reports stay in the run environment. The committed reports are linked in the evaluation table above. Email addresses and SSN-like values in the published synthetic test inputs were redacted. The OpenAI and Brave providers receive the synthetic test requests needed to execute the workflow. This short scoring pass is an initial evaluation sample. The live microphone and fixture checks are documented above.
