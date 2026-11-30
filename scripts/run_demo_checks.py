@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from graph_workflow import Intent, Plan, Draft, Selection, Critique, build_graph
+from graph_workflow import Intent, Plan, Draft, Selection, Critique, build_graph, catalog_game_title
 from voice_helpers import spoken_summary, synthesize, transcribe
 
 DEMO_DISCOVERY = "Find me a cooperative game for two players with a catalog price under thirty dollars."
@@ -127,7 +127,7 @@ async def verify_final_demo(catalog_search, project):
     ]
     assert [call["tool"] for call in current_report["calls"]] == ["rag.search", "web.search"]
     assert current_report["calls"][0]["arguments"]["max_price"] is None
-    assert f'"{title}"' in current_report["calls"][1]["arguments"]["query"]
+    assert f'"{catalog_game_title(title)}"' in current_report["calls"][1]["arguments"]["query"]
     assert current["critique"]["passed"] and current["citations"][0]["doc_id"] == selected
     assert current["web"]["count"] == 1 and current["web"]["unmatched_count"] == 2
     lead = current["web"]["results"][0]

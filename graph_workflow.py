@@ -68,6 +68,7 @@ class State(TypedDict,total=False):
     answer:str
     citations:list[dict]
     title_suggestions:list[str]
+    needs_clarification:bool
     trace:Annotated[list[dict],operator.add]
 def event(node,**data):
     return {"node":node,"timestamp":datetime.now(timezone.utc).isoformat(),**data}
@@ -81,11 +82,24 @@ def canonical_title(title):
 
 
 
+PUBLISHER_PREFIX = re.compile(r"^fantasy flight games(?:\s*[:–—-]\s*|\s+)", re.IGNORECASE)
+CLARIFICATION = "What kind of board game would you like?"
+
+
+def catalog_game_title(title):
+    # The catalog uses a publisher prefix for some listings.
+    return PUBLISHER_PREFIX.sub("", title.strip()) or title
+
+
+def catalog_title_key(title):
+    return canonical_title(catalog_game_title(title))
+
+
 def close_catalog_titles(title, rows):
-    expected = canonical_title(title)
+    expected = catalog_title_key(title)
     suggestions = {}
     for row in rows:
-        candidate = canonical_title(row["title"])
+        candidate = catalog_title_key(row["title"])
         if candidate and candidate not in suggestions:
             similarity = SequenceMatcher(None, expected, candidate, autojunk=False).ratio()
             if similarity >= 0.78:
@@ -106,13 +120,13 @@ def amazon_asin(url):
 
 
 def reconcile_web_leads(web, catalog_row):
-    catalog_title = canonical_title(catalog_row["title"])
+    catalog_title = catalog_title_key(catalog_row["title"])
     catalog_asin = amazon_asin(catalog_row.get("source_url") or "")
     matches = []
     for lead in web.get("results", []):
         lead_asin = amazon_asin(lead.get("url") or "")
         title_parts = re.split(r"\s+(?:\||[–—])\s+", lead.get("title") or "", maxsplit=1)
-        lead_title = canonical_title(title_parts[0])
+        lead_title = catalog_title_key(title_parts[0])
         if len(title_parts) > 1 and re.search(r"\b(?:expansion|promo|deluxe|bundle|edition|accessory|sleeves)\b", title_parts[1], re.IGNORECASE):
             lead_title = ""
         if lead_asin and catalog_asin:
@@ -138,39 +152,44 @@ def build_graph(llm,call_tool,*,guardrail=None):
         return await llm.with_structured_output(schema,method="function_calling").ainvoke([
             ("system",PROMPTS[node]),("human",json.dumps(payload,ensure_ascii=False))])
     async def router(s):
-        value=await ask("router",Intent,{"request":s["query"]})
+        if canonical_title(s["query"]) in {"help", "hello", "hi", "hey"}:
+            value = Intent(search_query="", clarification=CLARIFICATION)
+        else:
+            value = await ask("router", Intent, {"request": s["query"]})
         return {"intent":value.model_dump(),"attempts":0,
                 "trace":[event("router",intent=value.model_dump())]}
     def route(s):
         return "stop" if s["intent"]["unsafe"] or s["intent"]["clarification"] else "planner"
     async def stop(s):
-        return {"answer":("I can help with board-game shopping. Try asking for a game by genre, player count, or budget."
-                if s["intent"]["unsafe"] else s["intent"]["clarification"]),
-                "citations":[],"trace":[event("stop")]}
+        unsafe = s["intent"]["unsafe"]
+        answer = ("I can help with board-game shopping. Try asking for a game by genre, player count, or budget."
+                  if unsafe else CLARIFICATION)
+        return {"answer": answer, "needs_clarification": not unsafe, "citations": [], "trace": [event("stop")]}
     async def planner(s):
         value=await ask("planner",Plan,{"request":s["query"],"intent":s["intent"]})
         plan=value.model_dump()
-        plan["use_web"]=plan["use_web"] or s["intent"]["current_requested"] or s["intent"]["compare_web"]
+        plan["use_web"] = s["intent"]["current_requested"] or s["intent"]["compare_web"]
         return {"plan":plan,"trace":[event("planner",plan=plan)]}
     async def retrieve(s):
         i=s["intent"]
-        args={"query":i["search_query"],"k":5,"players":i["players"],
+        args={"query":i["product_title"] or i["search_query"],"k":5,"players":i["players"],
               "cooperative_only":i["cooperative_only"],"exclude_expansions":True,
               "max_price":None if i["current_requested"] else i["max_price"]}
         args,private=await search("rag.search",args)
         web={"results":[],"count":0,"not_requested":True}
         suggestions = []
-        if i["product_title"] and s["plan"]["use_web"]:
-            expected_title=canonical_title(i["product_title"])
-            matches=[row for row in private.get("results",[])
-                     if expected_title and canonical_title(row["title"])==expected_title]
+        if i["product_title"]:
+            expected_title = catalog_title_key(i["product_title"])
+            matches = [row for row in private["results"]
+                       if expected_title and catalog_title_key(row["title"]) == expected_title]
             if expected_title and not matches:
                 suggestions = close_catalog_titles(i["product_title"], private["results"])
             private={**private,"results":matches,"count":len(matches)}
         trace=[event("retrieve",tool="rag.search",arguments=args,
                      request_id=private.get("request_id"),count=private.get("count"))]
         if s["plan"]["use_web"] and private.get("results"):
-            q=('"'+private["results"][0]["title"]+'" board game buy price availability US')[:600]
+            title = catalog_game_title(private["results"][0]["title"])
+            q = f'"{title}" board game buy price availability US'[:600]
             try:
                 web_args,raw_web=await search("web.search",{"query":q,"count":5})
                 web=reconcile_web_leads(raw_web,private["results"][0])
@@ -185,22 +204,27 @@ def build_graph(llm,call_tool,*,guardrail=None):
         result = {"private": private, "web": web, "trace": trace}
         if suggestions:
             titles = " or ".join(f'"{title}"' for title in suggestions)
+            next_step = "to check live offers" if s["plan"]["use_web"] else "to check the catalog"
             result.update(title_suggestions=suggestions, citations=[],
-                          answer=f"Did you mean {titles}? Confirm the game title to check live offers.")
+                          answer=f"Did you mean {titles}? Confirm the game title {next_step}.")
         return result
     def payload(s):
         return {"request":s["query"],"intent":s["intent"],"private":s.get("private",{}),
                 "web":s.get("web",{}),"previous_issues":s.get("critique",{}).get("issues",[])}
+    def uses_catalog_title(s):
+        intent = s["intent"]
+        return bool(intent["product_title"]) and intent["players"] is None and not intent["cooperative_only"]
+
     async def answerer(s):
-        value=await ask("answerer",Draft,payload(s))
-        if s["intent"]["current_requested"] and s["intent"]["product_title"]:
-            # The exact retrieved title supports the identity of a named lookup.
-            rows = {row["doc_id"]: row for row in s["private"]["results"]}
-            for pick in value.selections:
-                if pick.doc_id in rows:
-                    pick.evidence_quote = rows[pick.doc_id]["title"]
-        return {"draft":value.model_dump(),"attempts":s.get("attempts",0)+1,
-                "trace":[event("answerer",draft=value.model_dump())]}
+        if uses_catalog_title(s):
+            # A named lookup only cites the checked catalog identity and price.
+            picks = [Selection(doc_id=row["doc_id"], evidence_quote=row["title"])
+                     for row in s["private"]["results"][:1]]
+            value = Draft(selections=picks, caveat="")
+        else:
+            value = await ask("answerer", Draft, payload(s))
+        return {"draft": value.model_dump(), "attempts": s.get("attempts",0)+1,
+                "trace": [event("answerer", draft=value.model_dump())]}
     async def critic(s):
         rows={r["doc_id"]:r for r in s["private"].get("results",[])}
         issues=[];seen=set()
@@ -228,8 +252,10 @@ def build_graph(llm,call_tool,*,guardrail=None):
                     issues.append("Historical budget constraint failed.")
         review_payload=payload(s)
         review_payload["private"]={"results":[rows[p["doc_id"]] for p in s["draft"]["selections"] if p["doc_id"] in rows]}
-        review=await ask("critic",Critique,{**review_payload,"draft":s["draft"]})
-        issues+=review.violations
+        review = Critique() if uses_catalog_title(s) else await ask(
+            "critic", Critique, {**review_payload, "draft": s["draft"]},
+        )
+        issues += review.violations
         result={"passed":not issues,"issues":issues,"limitations":review.limitations}
         return {"critique":result,"trace":[event("critic",**result)]}
     def review_route(s):

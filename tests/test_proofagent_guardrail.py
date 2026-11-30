@@ -6,9 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from graph_workflow import Intent, build_graph, run_assistant, run_guarded_turn
+from graph_workflow import Intent, Plan, build_graph, run_assistant, run_guarded_turn
 from proofagent_guardrail import CHECK_REPLY, CHECK_RESULT, CHECK_TOOL, CHECK_USER, NanoGuardrail
 from scripts.run_demo_checks import DemoModel
+from voice_helpers import retailer_link
 
 
 ROW = {
@@ -147,6 +148,68 @@ class GuardrailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([name for name, _ in tools], ["rag.search"])
         self.assertNotIn("title_suggestions", result)
         self.assertNotIn("Fixture Game", result["answer"])
+
+    async def test_publisher_prefix_matches_in_catalog_and_live_offer_search(self):
+        row = {**ROW, "title": "Fantasy Flight Games Elder Sign", "price": 27.96}
+        lead = {"title": "Elder Sign | Game Nerdz", "url": "[URL#1]", "retailer": "Game Nerdz"}
+
+        class OvereagerPlanner(DemoModel):
+            def with_structured_output(self, schema, **kwargs):
+                if schema is Plan:
+                    async def plan(_):
+                        return Plan(use_web=True, rationale="Compare available sources.")
+                    return SimpleNamespace(ainvoke=plan)
+                return super().with_structured_output(schema, **kwargs)
+
+        for current in (False, True):
+            with self.subTest(current=current):
+                guardrail = NanoGuardrail(FixtureNano(allow))
+                tools = []
+
+                async def tool(name, args):
+                    tools.append((name, args))
+                    return {"results": [row] if name == "rag.search" else [lead]}
+
+                async def run_graph(query):
+                    intent = Intent(search_query=query, product_title="Elder Sign", current_requested=current)
+                    graph = build_graph(OvereagerPlanner(intent), tool, guardrail=guardrail)
+                    return await graph.ainvoke({"query": query, "trace": []})
+
+                result = await run_guarded_turn("Find Elder Sign", guardrail, run_graph, include_speech=False)
+                self.assertTrue(result["critique"]["passed"])
+                self.assertIn("USD 27.96", result["answer"])
+                self.assertEqual(result["citations"][0]["doc_id"], row["doc_id"])
+                if current:
+                    self.assertEqual(tools[1][1]["query"], '"Elder Sign" board game buy price availability US')
+                    self.assertEqual(result["web"]["count"], 1)
+                    self.assertEqual(result["web"]["results"][0]["url"], "[URL#1]")
+                else:
+                    self.assertEqual([name for name, _ in tools], ["rag.search"])
+
+    async def test_ambiguous_help_has_written_and_spoken_clarification_without_search(self):
+        guardrail = NanoGuardrail(FixtureNano(allow))
+
+        async def tool(*_):
+            self.fail("Help should not trigger retrieval.")
+
+        async def run_graph(query):
+            graph = build_graph(DemoModel(Intent(search_query="Help.")), tool, guardrail=guardrail)
+            return await graph.ainvoke({"query": query, "trace": []})
+
+        result = await run_guarded_turn("Help.", guardrail, run_graph, include_speech=True)
+        self.assertEqual(result["answer"], "What kind of board game would you like?")
+        self.assertEqual(result["spoken_text"], result["answer"])
+        self.assertFalse(result["citations"])
+
+    def test_retailer_link_keeps_masked_listing_out_of_destination(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        link = retailer_link({"title": "Elder Sign", "url": "[URL#1]", "retailer": "Game Nerdz"}, "Elder Sign")
+        self.assertEqual(link[0], "Search Game Nerdz")
+        self.assertEqual(urlsplit(link[1]).hostname, "search.brave.com")
+        self.assertEqual(parse_qs(urlsplit(link[1]).query)["q"], ['site:gamenerdz.com "Elder Sign"'])
+        self.assertIsNone(retailer_link({"url": "[URL#1]", "retailer": "unknown"}, "Elder Sign"))
+        self.assertEqual(retailer_link(LEAD, "Fixture Game"), (LEAD["title"], LEAD["url"]))
 
     async def test_blocked_web_result_stops_before_answering(self):
         def decide(name, args):

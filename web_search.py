@@ -7,6 +7,21 @@ from typing import Annotated
 import httpx
 from pydantic import Field
 
+# Recognized retailers provide a safe search option when a listing URL is masked.
+RETAILERS = {
+    "Amazon": "amazon.com",
+    "Board Game Oracle": "boardgameoracle.com",
+    "The Board Bard": "shop.theboardbard.com",
+    "By The Board": "bytheboardgames.com",
+    "Miniature Market": "miniaturemarket.com",
+    "Zatu Games": "zatu.com",
+    "Game Nerdz": "gamenerdz.com",
+    "Cardhaus": "cardhaus.com",
+    "Fantasy Flight Games": "fantasyflightgames.com",
+    "Asmodee": "store.asmodee.com",
+}
+
+
 class WebSearch:
     def __init__(self, root, api_key=None, ttl=120, min_interval=1.1, max_cache=128):
         self.root = root
@@ -83,8 +98,10 @@ class WebSearch:
                         if not isinstance(snippet, str):
                             snippet = ""
                         seen.add(url)
+                        host = parsed.hostname.removeprefix("www.")
+                        retailer = next((label for label, domain in RETAILERS.items() if host == domain), "")
                         results.append({"title":html.unescape(re.sub("<[^>]*>", "", title)),
-                                        "url":url,
+                                        "url":url, "retailer": retailer,
                                         "snippet":html.unescape(re.sub("<[^>]*>", "", snippet)),
                                         "price":None, "availability":None})
                         if len(results) >= count:

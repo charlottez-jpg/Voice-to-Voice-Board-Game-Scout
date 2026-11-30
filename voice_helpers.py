@@ -1,7 +1,7 @@
 """Fragment-based ASR/TTS helpers. Audio stays in memory unless the user downloads it."""
 import io,os,re,wave
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from openai import OpenAI
 
 class VoiceServiceError(RuntimeError):
@@ -63,11 +63,10 @@ def transcribe(data,filename="recording.wav",client=None):
 
 def spoken_summary(result):
     if result.get("title_suggestions"):
-        return "I found close catalog titles. Please confirm the game on screen so I can check live offers."
+        return "I found close catalog titles. Please confirm the game on screen to continue."
+    if result.get("needs_clarification"):
+        return result["answer"]
     if not result.get("critique",{}).get("passed") or not result.get("citations"):
-        if result.get("intent",{}).get("clarification"):
-            words=result["intent"]["clarification"].split()
-            return " ".join(words[:25])
         return "I could not verify a match. Please review the explanation on screen or refine your request."
     if result.get("intent",{}).get("current_requested"):
         return ("Here are provisional catalog candidates. Current prices and stock still need verification. "
@@ -95,10 +94,29 @@ def synthesize(text,client=None):
     return {"audio":audio,"duration":duration,"text":text}
 
 def safe_url(value):
-    if not isinstance(value,str):
+    if not isinstance(value, str) or "[" in value or "]" in value:
         return None
-    parsed=urlparse(value)
-    return value if parsed.scheme=="https" and parsed.hostname and not parsed.username and not parsed.password else None
+    try:
+        parsed = urlparse(value)
+        if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def retailer_link(lead, catalog_title):
+    from web_search import RETAILERS
+
+    if url := safe_url(lead.get("url")):
+        return lead.get("title") or "Open retailer listing", url
+    retailer = lead.get("retailer")
+    if not isinstance(retailer, str) or retailer not in RETAILERS or not catalog_title:
+        return None
+    domain = RETAILERS[retailer]
+    title = catalog_title.replace('"', "")
+    query = urlencode({"q": f'site:{domain} "{title}"'})
+    return f"Search {retailer}", f"https://search.brave.com/search?{query}"
 
 def comparison_rows(result):
     selected={c["doc_id"] for c in result.get("citations",[])}

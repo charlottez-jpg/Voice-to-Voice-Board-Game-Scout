@@ -12,8 +12,8 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from graph_workflow import run_assistant
-from voice_helpers import comparison_rows, safe_url, synthesize, transcribe
+from graph_workflow import catalog_game_title, run_assistant
+from voice_helpers import comparison_rows, retailer_link, safe_url, synthesize, transcribe
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
 RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request")
@@ -332,6 +332,18 @@ def submit_live_search(request, *, compare, spoken, confirmed_title=None):
             st.session_state["speech_error"] = "Spoken playback is unavailable. The written answer is ready."
 
 
+def live_offer_links(result):
+    titles = {row["doc_id"]: catalog_game_title(row["title"])
+              for row in result.get("private", {}).get("results", [])}
+    links = {}
+    for lead in result.get("web", {}).get("results", []):
+        link = retailer_link(lead, titles.get(lead.get("catalog_doc_id")))
+        if link:
+            label, url = link
+            links[url] = label
+    return links
+
+
 def render_live_sources(result):
     cited = {cite["doc_id"] for cite in result.get("citations", [])}
     private = result.get("private", {}).get("results", [])
@@ -347,10 +359,9 @@ def render_live_sources(result):
     if live.get("results"):
         st.markdown("**Web leads**")
         st.caption("Current prices and stock remain unverified.")
+        for url, label in live_offer_links(result).items():
+            st.link_button(label, url)
         for row in live["results"]:
-            url = safe_url(row.get("url"))
-            if url:
-                st.link_button(row.get("title") or "View web source", url)
             st.text(row.get("snippet", ""))
     elif live.get("error"):
         st.warning("Live search was unavailable. Current offers remain unverified.")
@@ -390,11 +401,11 @@ def render_live_results(result):
             if live.get("error"):
                 status = "Search unavailable"
             st.write(f"Current price: {status} · Current stock: {status}")
-            for lead in live.get("results", []):
-                if url := safe_url(lead.get("url")):
-                    st.link_button(lead.get("title") or "View retailer lead", url)
-            if not live.get("results") and not live.get("error"):
-                st.caption("No matched retailer links.")
+            links = live_offer_links(result)
+            for url, label in links.items():
+                st.link_button(label, url)
+            if not links and not live.get("error"):
+                st.caption("No clickable retailer links available.")
     with sources_tab:
         render_live_sources(result)
     with trace_tab:
