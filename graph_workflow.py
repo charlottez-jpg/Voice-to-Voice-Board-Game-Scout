@@ -309,29 +309,33 @@ async def run_assistant(query, root, llm=None, *, include_speech=False):
         params = StdioServerParameters(
             command=sys.executable, args=[str(root / "mcp_server.py")], env=env,
         )
-        async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as session:
-                await session.initialize()
-                names = {tool.name for tool in (await session.list_tools()).tools}
-                if not {"rag.search", "web.search"} <= names:
-                    raise RuntimeError("Board Game Scout MCP tools are missing")
+        artifacts = root / "artifacts"
+        artifacts.mkdir(exist_ok=True)
+        # A notebook's stderr stream may not expose a subprocess file descriptor.
+        with (artifacts / "graph_mcp_stderr.log").open("a") as errlog:
+            async with stdio_client(params, errlog=errlog) as (read, write):
+                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as session:
+                    await session.initialize()
+                    names = {tool.name for tool in (await session.list_tools()).tools}
+                    if not {"rag.search", "web.search"} <= names:
+                        raise RuntimeError("Board Game Scout MCP tools are missing")
 
-                async def call_tool(name, args):
-                    response = await session.call_tool(name, args)
-                    if response.isError:
-                        raise RuntimeError("MCP tool failed: " + name)
-                    payload = response.structuredContent or json.loads(
-                        next(item.text for item in response.content if item.type == "text")
-                    )
-                    return payload
+                    async def call_tool(name, args):
+                        response = await session.call_tool(name, args)
+                        if response.isError:
+                            raise RuntimeError("MCP tool failed: " + name)
+                        payload = response.structuredContent or json.loads(
+                            next(item.text for item in response.content if item.type == "text")
+                        )
+                        return payload
 
-                app = build_graph(llm if llm is not None else make_llm(), call_tool, guardrail=guardrail)
-                try:
-                    return await app.ainvoke({"query": checked_query, "trace": []},
-                                             config={"recursion_limit": 20})
-                except GuardrailStop as error:
-                    # Let the tool session close before propagating the decision.
-                    stopped = error
+                    app = build_graph(llm if llm is not None else make_llm(), call_tool, guardrail=guardrail)
+                    try:
+                        return await app.ainvoke({"query": checked_query, "trace": []},
+                                                 config={"recursion_limit": 20})
+                    except GuardrailStop as error:
+                        # Let the tool session close before propagating the decision.
+                        stopped = error
         raise stopped
 
     connected = False
