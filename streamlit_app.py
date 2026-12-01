@@ -385,11 +385,14 @@ def render_card(row, index, *, sources, photos, ranked=False, quote=None, key=No
             st.button("No listing link", disabled=True, key=f"no_link_{index}_{row['Document ID']}")
 
 
-def render_product_cards(rows, products, ranked=False, quotes=None):
-    sources = {row["doc_id"]: row.get("source_url") for row in products}
+def card_context(products, ranked=False):
     photo_path = ROOT / "catalog_photos.json"
     photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
-    card = dict(sources=sources, photos=photos, ranked=ranked)
+    return dict(sources={row["doc_id"]: row.get("source_url") for row in products}, photos=photos, ranked=ranked)
+
+
+def render_product_cards(rows, products, ranked=False, quotes=None):
+    card = card_context(products, ranked)
     with st.container(key="scout_results"):
         st.html('<p class="scout-felt-note scout-hand">Catalog prices are from January 2020.</p>')
         if ranked and rows:
@@ -523,7 +526,6 @@ def render_evaluation():
 
 def render_recording():
     with st.container(key="scout_voice"):
-        st.markdown("**🎙️ Speak your request**")
         source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source",
                           label_visibility="collapsed")
         if source == "Record":
@@ -580,11 +582,23 @@ def use_example(query):
     st.session_state["query"] = query
 
 
+def tile_head(number, title, note=None):
+    note_html = f"<p>{escape(note)}</p>" if note else ""
+    return (f'<div class="arc-tile-head"><span class="arc-num">{escape(number)}</span>'
+            f'<h3>{escape(title)}</h3>{note_html}</div>')
+
+
 def render_live_search():
-    with st.container(border=True, key="scout_search"):
+    nano_configured = bool(os.getenv("NANO_KEY", "").strip())
+    ask_column, voice_column = st.columns([3, 2], gap="medium")
+    # The voice tile runs first so a transcript can fill the request box in the same run.
+    with voice_column, st.container(key="scout_voice_tile"):
+        st.html(tile_head("02", "Or just say it", "Record or upload. Whisper turns it into text you can edit."))
         render_recording()
+    with ask_column, st.container(key="scout_search"):
+        st.html(tile_head("01", "Ask Scout", "Player count, budget, vibe — say it like you would to a friend."))
         request = st.text_area(
-            "Search board games", key="query", height=92,
+            "Search board games", key="query", height=110, label_visibility="collapsed",
             placeholder="What are you in the mood to play?",
         )
         with st.container(horizontal=True, gap="small"):
@@ -595,34 +609,35 @@ def render_live_search():
             if transcript["segments"]:
                 with st.expander("Transcript timestamps"):
                     st.dataframe(transcript["segments"], hide_index=True)
-        with st.popover("Search options"):
-            spoken = st.toggle("Spoken response", value=True, key="spoken")
-            st.toggle("Sound effects", value=True, key="sound_effects",
-                      help="A fanfare when Scout finds games, a sad trombone when it can’t.")
-            compare = st.checkbox("Also compare with web sources", key="compare")
-            if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
-                st.caption("Web comparison requires a Brave Search key.")
-            st.button("Clear search", key="clear", on_click=reset_search)
-        st.caption("Search sends your request, retrieved evidence, and reply to ProofAgent for safety checks.")
-        nano_configured = bool(os.getenv("NANO_KEY", "").strip())
+        with st.container(horizontal=True, gap="small", key="scout_actions"):
+            search_clicked = st.button("Find games →", type="primary",
+                                       disabled=not nano_configured or not request.strip(), key="search")
+            with st.popover("Options"):
+                spoken = st.toggle("Spoken response", value=True, key="spoken")
+                st.toggle("Sound effects", value=True, key="sound_effects",
+                          help="A fanfare when Scout finds games, a sad trombone when it can’t.")
+                compare = st.checkbox("Also compare with web sources", key="compare")
+                if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
+                    st.caption("Web comparison requires a Brave Search key.")
+                st.button("Clear search", key="clear", on_click=reset_search)
+        st.caption("🛡️ Your request, the evidence and the reply are checked by ProofAgent.")
         if not nano_configured:
             st.warning("Configure NANO_KEY to enable protected live recommendations.")
-        search_clicked = st.button("Find games", type="primary",
-                                   disabled=not nano_configured or not request.strip(), key="search")
+    with st.container(key="scout_progress"):
         progress = st.empty()
-        if search_clicked:
-            submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress)
-        elif request.strip() == st.session_state.get("submitted_request"):
-            if saved := st.session_state.get("search_progress"):
-                progress.html(search_track_html(*saved))
-        result = st.session_state.get("result", {})
-        if nano_configured and request.strip() == st.session_state.get("submitted_request"):
-            for index, title in enumerate(result.get("title_suggestions", [])):
-                if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
-                    submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress,
-                                       confirmed_title=title)
-                    st.rerun()
-        return nano_configured
+    if search_clicked:
+        submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress)
+    elif request.strip() == st.session_state.get("submitted_request"):
+        if saved := st.session_state.get("search_progress"):
+            progress.html(search_track_html(*saved))
+    result = st.session_state.get("result", {})
+    if nano_configured and request.strip() == st.session_state.get("submitted_request"):
+        for index, title in enumerate(result.get("title_suggestions", [])):
+            if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
+                submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress,
+                                   confirmed_title=title)
+                st.rerun()
+    return nano_configured
 
 
 def search_outcome(result):
@@ -819,23 +834,45 @@ def render_trace(result):
     st.dataframe(events, hide_index=True, width="stretch")
 
 
+RESULT_HEADLINES = {
+    "success": ("Your table <em>is set.</em>", "January 2020 catalog prices · every pick is cited"),
+    "failure": ("<em>No dice.</em>", "Scout couldn’t verify a match this time — here’s why"),
+    None: ("One more <em>thing…</em>", "Scout needs a quick answer before dealing the cards"),
+}
+
+
+def render_results_head(state, shake=False):
+    headline, note = RESULT_HEADLINES[state]
+    css = "arc-results-head arc-results-head--miss" if shake else "arc-results-head"
+    st.html(f'<section class="{css}"><span class="arc-kicker">Results</span><h2>{headline}</h2>'
+            f'<p>{escape(note)}</p></section>')
+
+
 def render_live_results(result):
     outcome = st.session_state.pop("sfx", None)
     play_sound_effect(outcome)
-    st.subheader("Search results")
     if outcome == "success":
         render_confetti()
-    render_guard_summary(result, miss=outcome == "failure")
+    render_results_head(search_outcome(result), shake=outcome == "failure")
     rows = comparison_rows(result)
     cited = [cite["doc_id"] for cite in result.get("citations", [])]
     top_rows = sorted((row for row in rows if row["Selected"]),
                       key=lambda row: cited.index(row["Document ID"]) if row["Document ID"] in cited else len(cited))
     if top_rows:
         quotes = {pick["doc_id"]: pick["quote"] for pick in answer_picks(result)[0]}
-        render_product_cards(top_rows, result.get("private", {}).get("results", []), ranked=True, quotes=quotes)
+        card = card_context(result.get("private", {}).get("results", []), ranked=True)
+        feature_column, side_column = st.columns([3, 2], gap="medium")
+        with feature_column, st.container(key="scout_feature"):
+            render_card(top_rows[0], 0, quote=quotes.get(top_rows[0]["Document ID"]), **card)
+        with side_column, st.container(key="scout_side"):
+            render_guard_summary(result, miss=outcome == "failure")
+            for index, row in enumerate(top_rows[1:], start=1):
+                render_card(row, index, **card)
+    else:
+        render_guard_summary(result, miss=outcome == "failure")
 
     with st.container(border=True, key="scout_answer"):
-        st.markdown("**Scout’s recommendation**")
+        st.html(tile_head("✦", "Scout’s recommendation"))
         if st.session_state.get("speech"):
             speech = st.session_state["speech"]
             st.audio(speech["audio"], format="audio/wav")
@@ -872,16 +909,21 @@ def render_live_results(result):
                            file_name="board_game_run.json", mime="application/json", key="download")
 
 
-def reveal_letters(text):
-    """Wrap each letter for the CSS title reveal; words stay unbroken."""
-    position, words = 0, []
-    for word in text.split():
-        letters = []
-        for letter in word:
-            letters.append(f'<span class="scout-letter" style="--i:{position}">{escape(letter)}</span>')
-            position += 1
-        words.append(f'<span class="scout-word" aria-hidden="true">{"".join(letters)}</span>')
-    return " ".join(words)
+ROTATING_WORDS = ("co-op night", "two-player duel", "party game", "family night")
+MARQUEE_ITEMS = ("🎙 Speak it", "📚 Catalog RAG", "🔌 MCP tools", "🛡 ProofAgent checked", "🔊 Spoken reply",
+                 "🎲 Cited picks")
+
+
+def marquee_html(items, css):
+    run = "".join(f"<span>{escape(item)}</span><i>✦</i>" for item in items)
+    # Two identical runs let the track loop seamlessly at -50%.
+    return f'<div class="{css}" aria-hidden="true"><div class="arc-marquee-track">{run}{run}</div></div>'
+
+
+def ring_letters(text):
+    """Place each character around a circle for the spinning badge."""
+    step = 360 / len(text)
+    return "".join(f'<span style="--a:{index * step:.2f}deg">{escape(char)}</span>' for index, char in enumerate(text))
 
 
 def render_hero():
@@ -889,12 +931,22 @@ def render_hero():
     image = ""
     if artwork.is_file():
         encoded = b64encode(artwork.read_bytes()).decode("ascii")
-        image = f'<img src="data:image/webp;base64,{encoded}" alt="">'
+        image = f'<img src="data:image/webp;base64,{encoded}" alt="Board game pieces on a table">'
+    words = "".join(f"<span>{escape(word)}</span>" for word in (*ROTATING_WORDS, ROTATING_WORDS[0]))
+    ring = "SPEAK ✦ SEARCH ✦ CHECK ✦ PLAY ✦ "
     st.html(
-        '<header class="scout-hero"><div class="scout-hero-copy">'
-        f'<h1 aria-label="Board Game Scout">{reveal_letters("Board Game Scout")}</h1>'
-        '<p>Say what you want to play. Scout finds games for your table.</p>'
-        f'</div><figure class="scout-hero-art" aria-hidden="true">{image}</figure></header>'
+        '<nav class="arc-nav"><span class="arc-logo"><span class="arc-logo-dot"></span>Board Game Scout</span>'
+        '<span class="arc-nav-tags"><span>Voice</span><span>RAG</span><span>MCP</span><span>ProofAgent</span></span></nav>'
+        '<header class="arc-hero"><div class="arc-hero-copy">'
+        '<span class="arc-kicker">Voice-to-voice game finder</span>'
+        f'<h1 aria-label="Find your next game night"><span class="arc-line">Find your</span>'
+        f'<span class="arc-line">next <span class="arc-rotator"><span class="arc-rotator-track">{words}</span></span></span></h1>'
+        '<p>Say what you want to play. Scout searches the catalog, checks every claim with ProofAgent, '
+        'and answers out loud.</p><span class="arc-cta">↓ Say it or type it</span></div>'
+        f'<div class="arc-hero-art"><figure class="arc-tilt">{image}</figure>'
+        f'<div class="arc-badge"><span class="arc-ring" aria-hidden="true">{ring_letters(ring)}</span>'
+        '<span class="scout-meeple"></span></div><span class="arc-die"></span></div></header>'
+        + marquee_html(MARQUEE_ITEMS, "arc-marquee")
     )
 
 
@@ -917,3 +969,5 @@ else:
     render_catalog_preview()
 
 render_evaluation()
+st.html(marquee_html(("LangGraph", "FAISS RAG", "MCP server", "ProofAgent Nano", "Whisper", "TTS", "Streamlit"),
+                     "arc-footer"))
