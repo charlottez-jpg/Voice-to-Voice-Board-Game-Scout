@@ -233,7 +233,7 @@ STYLE = """
     border-radius: var(--round); height: var(--size); left: var(--left); position: absolute; top: 0;
     width: calc(var(--size) * .7);
 }
-[data-baseweb="tab-panel"] { animation: scout-fade .32s ease both; }
+[data-testid="stTabPanel"] { animation: scout-fade .32s ease both; }
 [class*="st-key-scout_card_"] {
     transition: transform .28s cubic-bezier(.2,.75,.2,1), box-shadow .28s ease;
 }
@@ -267,7 +267,7 @@ button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active
     .scout-letter, .scout-hero-copy p, .scout-hero-art img, .scout-guard, .scout-guard span,
     .scout-guard::after, .scout-guard--miss, .scout-confetti i,
     .st-key-scout_feature, .st-key-scout_side [class*="st-key-scout_card_"], .st-key-scout_answer,
-    [data-baseweb="tab-panel"], .scout-track--arrived .scout-meeple { animation: none !important; }
+    [data-testid="stTabPanel"], .scout-track--arrived .scout-meeple { animation: none !important; }
     [class*="st-key-scout_card_"], [class*="st-key-scout_card_"]:hover,
     .scout-cover img, button { transition: none !important; transform: none !important; }
 }
@@ -308,6 +308,122 @@ button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active
     .st-key-scout_search [data-testid="stHorizontalBlock"] { flex-direction: column; gap: .5rem; }
     .st-key-scout_results [data-testid="stColumn"],
     .st-key-scout_search [data-testid="stColumn"] { width: 100% !important; flex: 1 1 auto !important; }
+}
+
+/* ===== Tabletop theme: felt table, wooden rails, printed game cards ===== */
+.stApp {
+    background:
+        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .22 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
+        radial-gradient(ellipse at 50% 18%, #2f6d50 0%, #215440 45%, #143526 100%) fixed;
+}
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stHeader"] * { color: #f3ead3; }
+.scout-hand { font-family: Caveat, "Bradley Hand", "Chalkboard SE", "Segoe Print", cursive; }
+
+/* Hero framed in wood */
+.scout-hero {
+    border: 11px solid transparent; border-radius: 22px;
+    background:
+        linear-gradient(#172e26, #172e26) padding-box,
+        repeating-linear-gradient(94deg, #8b5a31 0 7px, #774a27 7px 10px, #9a6a3c 10px 17px, #6f4423 17px 19px) border-box;
+    box-shadow: 0 12px 0 #0d2418, 0 24px 44px #0009;
+}
+
+/* Printed game-board panels */
+.st-key-scout_search, .st-key-scout_answer, [class*="st-key-scout_card_"],
+[data-testid="stExpander"] details, [data-testid="stTabPanel"] {
+    background: #fbf3df !important;
+    border: 3px solid #2e2418 !important;
+    box-shadow: inset 0 0 0 5px #fbf3df, inset 0 0 0 7px #c9a96b, 0 9px 0 #0d2418, 0 18px 30px #0007 !important;
+}
+.st-key-scout_search { border-radius: 22px !important; }
+.st-key-scout_answer { border-radius: 18px !important; }
+.st-key-scout_voice { background: #f1e2c2; border: 2px dashed #9b7a46; }
+
+/* Game cards: rounded, gold inner print line, dealt slightly askew */
+[class*="st-key-scout_card_"] {
+    border-radius: 18px !important;
+    transition: transform .3s cubic-bezier(.2,.75,.2,1), rotate .3s ease, box-shadow .3s ease;
+}
+.st-key-scout_feature [class*="st-key-scout_card_"] { rotate: -1.2deg; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(odd) { rotate: 1.6deg; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(even) { rotate: -.9deg; }
+[class*="st-key-scout_card_"]:hover {
+    rotate: 0deg; transform: translateY(-10px);
+    box-shadow: inset 0 0 0 5px #fbf3df, inset 0 0 0 7px #c9a96b, 0 16px 0 #0d2418, 0 30px 40px #0008 !important;
+}
+.scout-cover { background: repeating-linear-gradient(45deg, #efe2c4 0 10px, #eadbb9 10px 20px); border: 2px solid #2e2418; }
+[class*="st-key-scout_card_"] [data-testid="stText"] { color: #2e2418; font-family: Georgia, serif; }
+/* Price as a score tile */
+[class*="st-key-scout_card_"] [data-testid="stMarkdownContainer"] strong {
+    background: #19362b; border-radius: 7px; box-shadow: inset 0 -3px 0 #0b1d15, 0 2px 0 #c9a96b;
+    color: #f6d994; display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    letter-spacing: .04em; padding: .18rem .6rem;
+}
+/* Rank badges as tokens */
+.scout-cover .scout-rank {
+    background: repeating-linear-gradient(94deg, #8b5a31 0 6px, #774a27 6px 9px, #9a6a3c 9px 14px);
+    border: 2px solid #3a2210; box-shadow: 0 3px 0 #3a2210; color: #fff3d6; font-size: .8rem;
+}
+.scout-cover .scout-rank.top {
+    background: radial-gradient(circle at 35% 30%, #fff1b3, #e8b647 55%, #b8832a);
+    border-color: #6b4512; box-shadow: 0 3px 0 #6b4512; color: #3a2210;
+}
+.scout-cover .scout-rank.top::before { content: "★ "; }
+.scout-pullquote cite { font-family: Caveat, "Bradley Hand", "Chalkboard SE", cursive; font-size: 1.05rem; }
+
+/* ProofAgent rail with poker-chip checks */
+.scout-guard {
+    background: repeating-linear-gradient(94deg, #7d5030 0 8px, #6c4426 8px 11px, #8a5c37 11px 19px);
+    border: 3px solid #3a2210; box-shadow: inset 0 2px 0 #ffffff26, 0 6px 0 #0d2418, 0 12px 22px #0007;
+    color: #fff3d6; text-shadow: 0 1px 0 #2b170a; padding: .7rem .9rem;
+}
+.scout-guard span {
+    background: #2f7a55; border: 3px dashed #ffffffb0; box-shadow: 0 0 0 3px #2f7a55, 0 4px 0 3px #1c3a2a;
+    font-weight: 700; margin: 0 .3rem; padding: .18rem .75rem; text-shadow: none;
+}
+.scout-guard span.stop { background: #b5402a; box-shadow: 0 0 0 3px #b5402a, 0 4px 0 3px #6e2516; }
+.scout-guard span.skip {
+    background: #efe2c4; border-color: #8a7a5c; box-shadow: 0 0 0 3px #efe2c4, 0 4px 0 3px #6c5b3e; color: #5b4a30;
+}
+
+/* Text that sits on the felt */
+[data-testid="stHeading"] h3 { color: #f6ecd2; font-family: Georgia, serif; text-shadow: 0 3px 0 #0d2418; }
+.scout-felt-note { color: #e9dcbc; font-size: 1.15rem; margin: 0 0 .3rem; }
+[data-testid="stTabs"] [role="tablist"] { border: none !important; box-shadow: none !important; gap: .35rem; }
+[data-testid="stTab"] {
+    background: #ffffff1c !important; border: none !important; border-radius: 12px 12px 0 0; padding: .45rem 1rem !important;
+}
+[data-testid="stTab"] p, [data-testid="stTab"] { color: #f3ead3 !important; font-weight: 700; }
+[data-testid="stTab"][aria-selected="true"] { background: #fbf3df !important; }
+[data-testid="stTab"][aria-selected="true"] p, [data-testid="stTab"][aria-selected="true"] { color: #2e2418 !important; }
+[data-testid="stTab"]::after, [data-testid="stTab"]::before { display: none !important; }
+[data-testid="stTabPanel"] { border-radius: 0 14px 14px 14px; padding: 1rem 1.1rem !important; }
+[data-testid="stExpander"] details { border-radius: 14px; }
+
+/* Chunky game-piece buttons */
+[data-testid="stBaseButton-primary"] {
+    border: 3px solid #5e2512 !important; border-radius: 12px !important;
+    box-shadow: 0 5px 0 #5e2512, 0 10px 16px #0005 !important; font-size: 1.05rem; padding: .5rem 1.4rem !important;
+}
+[data-testid="stBaseButton-primary"]:active:not(:disabled) { box-shadow: 0 1px 0 #5e2512 !important; transform: translateY(4px); }
+[class*="st-key-scout_example_"] button {
+    background: #f2e4c9; border: 2px solid #2e2418 !important; border-radius: 999px !important; box-shadow: 0 3px 0 #2e2418;
+}
+[class*="st-key-scout_example_"] button:active { box-shadow: 0 0 0 #2e2418; transform: translateY(3px); }
+
+/* Results are dealt onto the table */
+@keyframes scout-deal {
+    0% { opacity: 0; transform: translate(-40px, -200px) rotate(-16deg) rotateY(75deg) scale(.88); }
+    55% { opacity: 1; }
+    80% { transform: translate(0, 6px) rotate(1deg); }
+    100% { transform: none; }
+}
+.st-key-scout_feature { animation: scout-deal 1s .5s cubic-bezier(.2,.75,.25,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"] { animation: scout-deal 1s cubic-bezier(.2,.75,.25,1) both; }
+@media (prefers-reduced-motion: reduce) {
+    .st-key-scout_feature, .st-key-scout_side [class*="st-key-scout_card_"] { animation: none !important; }
+    [class*="st-key-scout_card_"] { rotate: 0deg !important; }
 }
 </style>
 """
@@ -390,7 +506,7 @@ def render_product_cards(rows, products, ranked=False, quotes=None):
     photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
     card = dict(sources=sources, photos=photos, ranked=ranked)
     with st.container(key="scout_results"):
-        st.caption("Catalog prices are from January 2020.")
+        st.html('<p class="scout-felt-note scout-hand">Catalog prices are from January 2020.</p>')
         if ranked and rows:
             # Editorial layout: the top pick gets a feature card with its evidence as a pull quote.
             quotes = quotes or {}
@@ -569,7 +685,7 @@ def search_track_html(step, visited, previous=None):
              '<span class="scout-meeple"></span></span>')
     return (
         f'<div class="scout-track{motion}"><div class="scout-tiles" role="list" aria-label="Search steps">'
-        f'{"".join(tiles)}{token}</div><p class="scout-track-status" role="status">{SEARCH_STATUS[step]}</p></div>'
+        f'{"".join(tiles)}{token}</div><p class="scout-track-status scout-hand" role="status">{SEARCH_STATUS[step]}</p></div>'
     )
 
 
