@@ -909,9 +909,15 @@ def render_live_results(result):
                            file_name="board_game_run.json", mime="application/json", key="download")
 
 
-ROTATING_WORDS = ("co-op night", "two-player duel", "party game", "family night")
-MARQUEE_ITEMS = ("🎙 Speak it", "📚 Catalog RAG", "🔌 MCP tools", "🛡 ProofAgent checked", "🔊 Spoken reply",
-                 "🎲 Cited picks")
+PERKS = (("🎙", "Just ask", "Voice or text"), ("✅", "Verified picks", "Every claim cited"),
+         ("🎲", "Your match", "Players · budget · vibe"))
+HOW_IT_WORKS = (
+    ("Speak", "Whisper turns your voice into an editable request."),
+    ("Understand", "A LangGraph router reads players, budget and co-op needs; a planner picks the tools."),
+    ("Search", "rag.search queries the private catalog (FAISS); web.search checks live listings over MCP."),
+    ("Check", "ProofAgent Nano screens the request, every tool result and the reply."),
+    ("Answer", "Only cited picks are shown, and a short summary is read aloud."),
+)
 
 
 def marquee_html(items, css):
@@ -926,28 +932,44 @@ def ring_letters(text):
     return "".join(f'<span style="--a:{index * step:.2f}deg">{escape(char)}</span>' for index, char in enumerate(text))
 
 
+def data_image(name, mime, alt, css=""):
+    """Inline an asset as a data URI so the page needs no static route for it."""
+    path = ROOT / "assets" / name
+    if not path.is_file():
+        return ""
+    encoded = b64encode(path.read_bytes()).decode("ascii")
+    css_attr = f' class="{css}"' if css else ""
+    return f'<img{css_attr} src="data:{mime};base64,{encoded}" alt="{escape(alt, quote=True)}">'
+
+
 def render_hero():
-    artwork = ROOT / "assets" / "scout-table.webp"
-    image = ""
-    if artwork.is_file():
-        encoded = b64encode(artwork.read_bytes()).decode("ascii")
-        image = f'<img src="data:image/webp;base64,{encoded}" alt="Board game pieces on a table">'
-    words = "".join(f"<span>{escape(word)}</span>" for word in (*ROTATING_WORDS, ROTATING_WORDS[0]))
+    image = data_image("scout-table.webp", "image/webp", "Board game pieces on a table")
+    cat_peek = data_image("cat-peek.svg", "image/svg+xml", "", css="arc-cat-peek")
+    cat_face = data_image("cat-face.svg", "image/svg+xml", "", css="arc-cat-face")
+    cat_paws = data_image("cat-paws.svg", "image/svg+xml", "", css="arc-cat-paws")
+    perks = "".join(f'<li><b><span>{icon}</span>{escape(title)}</b><small>{escape(note)}</small></li>'
+                    for icon, title, note in PERKS)
     ring = "SPEAK ✦ SEARCH ✦ CHECK ✦ PLAY ✦ "
     st.html(
         '<nav class="arc-nav"><span class="arc-logo"><span class="arc-logo-dot"></span>Board Game Scout</span>'
-        '<span class="arc-nav-tags"><span>Voice</span><span>RAG</span><span>MCP</span><span>ProofAgent</span></span></nav>'
+        '<a class="arc-nav-link" href="#how-it-works">How it works ↓</a></nav>'
         '<header class="arc-hero"><div class="arc-hero-copy">'
-        '<span class="arc-kicker">Voice-to-voice game finder</span>'
-        f'<h1 aria-label="Find your next game night"><span class="arc-line">Find your</span>'
-        f'<span class="arc-line">next <span class="arc-rotator"><span class="arc-rotator-track">{words}</span></span></span></h1>'
-        '<p>Say what you want to play. Scout searches the catalog, checks every claim with ProofAgent, '
-        'and answers out loud.</p><span class="arc-cta">↓ Say it or type it</span></div>'
-        f'<div class="arc-hero-art"><figure class="arc-tilt">{image}</figure>'
+        '<span class="arc-kicker">Your AI board game scout</span>'
+        '<h1>Find your next <span class="arc-sticker">game night.</span></h1>'
+        '<p>The right game for your people, mood and night. Just ask.</p>'
+        f'<ul class="arc-perks">{perks}</ul></div>'
+        f'<div class="arc-hero-art"><span class="arc-cat">{cat_peek}</span><span class="arc-cat arc-cat--paws">{cat_paws}</span>'
+        f'<figure class="arc-tilt">{image}</figure>'
         f'<div class="arc-badge"><span class="arc-ring" aria-hidden="true">{ring_letters(ring)}</span>'
-        '<span class="scout-meeple"></span></div><span class="arc-die"></span></div></header>'
-        + marquee_html(MARQUEE_ITEMS, "arc-marquee")
+        f'{cat_face}</div><span class="arc-die"></span></div></header>'
     )
+
+
+def render_how_it_works():
+    steps = "".join(f'<li><span class="arc-num">{index:02d}</span><h4>{escape(title)}</h4><p>{escape(text)}</p></li>'
+                    for index, (title, text) in enumerate(HOW_IT_WORKS, start=1))
+    st.html(f'<section class="arc-how" id="how-it-works"><span class="arc-kicker">How it works</span>'
+            f'<h2>From your words to a cited pick.</h2><ol>{steps}</ol></section>')
 
 
 st.set_page_config(page_title="Board Game Scout", layout="wide")
@@ -968,6 +990,7 @@ if live_ready:
 else:
     render_catalog_preview()
 
+render_how_it_works()
 render_evaluation()
 st.html(marquee_html(("LangGraph", "FAISS RAG", "MCP server", "ProofAgent Nano", "Whisper", "TTS", "Streamlit"),
                      "arc-footer"))
