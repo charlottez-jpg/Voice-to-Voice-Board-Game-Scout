@@ -183,7 +183,17 @@ STYLE = """
 .scout-track-status { color: #f9eacb; margin: .68rem 0 0; font-size: .9rem; }
 
 /* Motion: title reveal, staggered results, hover lift, springy chips. */
-@keyframes scout-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes scout-rise { from { opacity: 0; transform: translateY(42px) scale(.96); } }
+@keyframes scout-slide { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes scout-sheen { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes scout-shake {
+    0%, 100% { transform: none; } 15%, 55% { transform: translateX(-10px); } 35%, 75% { transform: translateX(10px); }
+}
+@keyframes scout-fall {
+    0% { opacity: 0; transform: translate(0, -30px) rotate(0); }
+    10% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--drift), 520px) rotate(var(--spin)); }
+}
 @keyframes scout-fade { from { opacity: 0; } }
 @keyframes scout-pop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes scout-letter {
@@ -196,29 +206,40 @@ STYLE = """
 .scout-word { display: inline-block; white-space: nowrap; }
 .scout-letter {
     display: inline-block;
-    animation: scout-letter .6s cubic-bezier(.2,.75,.2,1) both;
-    animation-delay: calc(var(--i) * 38ms);
+    animation: scout-letter .85s cubic-bezier(.2,.75,.2,1) both;
+    animation-delay: calc(var(--i) * 70ms);
 }
-.scout-hero-copy p { animation: scout-rise .7s .55s cubic-bezier(.2,.75,.2,1) both; }
+.scout-hero-copy p { animation: scout-rise .9s 1.1s cubic-bezier(.2,.75,.2,1) both; }
 .scout-hero-art img { animation: scout-fade 1.1s ease both; }
-.scout-guard { animation: scout-rise .45s cubic-bezier(.2,.75,.2,1) both; }
-.scout-guard span { animation: scout-pop .42s cubic-bezier(.34,1.56,.64,1) both; }
-.scout-guard span:nth-of-type(1) { animation-delay: .15s; }
-.scout-guard span:nth-of-type(2) { animation-delay: .27s; }
-.scout-guard span:nth-of-type(3) { animation-delay: .39s; }
-.st-key-scout_feature { animation: scout-rise .55s .12s cubic-bezier(.2,.75,.2,1) both; }
-.st-key-scout_side [class*="st-key-scout_card_"] { animation: scout-rise .55s cubic-bezier(.2,.75,.2,1) both; }
-.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(1) { animation-delay: .22s; }
-.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(2) { animation-delay: .32s; }
-.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(3) { animation-delay: .42s; }
-.st-key-scout_answer { animation: scout-rise .55s .38s cubic-bezier(.2,.75,.2,1) both; }
+.scout-guard { animation: scout-slide .7s cubic-bezier(.2,.75,.2,1) both; overflow: hidden; position: relative; }
+.scout-guard::after {
+    animation: scout-sheen 1.1s .55s ease-in-out both; background: linear-gradient(100deg, transparent,
+    #fff4d955, transparent); content: ""; inset: 0; pointer-events: none; position: absolute; width: 35%;
+}
+.scout-guard--miss { animation: scout-slide .7s cubic-bezier(.2,.75,.2,1) both, scout-shake .55s .75s ease both; }
+.scout-guard span { animation: scout-pop .5s cubic-bezier(.34,1.56,.64,1) both; }
+.scout-guard span:nth-of-type(1) { animation-delay: .45s; }
+.scout-guard span:nth-of-type(2) { animation-delay: .7s; }
+.scout-guard span:nth-of-type(3) { animation-delay: .95s; }
+.st-key-scout_feature { animation: scout-rise .9s .5s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"] { animation: scout-rise .9s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(1) { animation-delay: .75s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(2) { animation-delay: .95s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(3) { animation-delay: 1.15s; }
+.st-key-scout_answer { animation: scout-rise .9s 1.1s cubic-bezier(.2,.75,.2,1) both; }
+.scout-confetti { height: 0; overflow: visible; pointer-events: none; position: relative; z-index: 20; }
+.scout-confetti i {
+    animation: scout-fall 2.6s var(--delay) cubic-bezier(.25,.6,.45,1) both; background: var(--color);
+    border-radius: var(--round); height: var(--size); left: var(--left); position: absolute; top: 0;
+    width: calc(var(--size) * .7);
+}
 [data-baseweb="tab-panel"] { animation: scout-fade .32s ease both; }
 [class*="st-key-scout_card_"] {
     transition: transform .28s cubic-bezier(.2,.75,.2,1), box-shadow .28s ease;
 }
-[class*="st-key-scout_card_"]:hover { transform: translateY(-4px); box-shadow: 0 14px 30px #3d2a1424; }
+[class*="st-key-scout_card_"]:hover { transform: translateY(-8px); box-shadow: 0 18px 36px #3d2a1433; }
 .scout-cover img { transition: transform .45s cubic-bezier(.2,.75,.2,1); }
-[class*="st-key-scout_card_"]:hover .scout-cover img { transform: scale(1.04); }
+[class*="st-key-scout_card_"]:hover .scout-cover img { transform: scale(1.07); }
 button, a[data-testid="stBaseLinkButton-secondary"] { transition: transform .12s ease, box-shadow .2s ease; }
 button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active { transform: scale(.97); }
 .scout-track--moving .scout-token, .scout-track--arrived .scout-token {
@@ -242,7 +263,9 @@ button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active
 .scout-pullquote cite { color: #7a6a52; display: block; font-size: .78rem; font-style: normal; margin-top: .3rem; }
 
 @media (prefers-reduced-motion: reduce) {
+    .scout-confetti { display: none; }
     .scout-letter, .scout-hero-copy p, .scout-hero-art img, .scout-guard, .scout-guard span,
+    .scout-guard::after, .scout-guard--miss, .scout-confetti i,
     .st-key-scout_feature, .st-key-scout_side [class*="st-key-scout_card_"], .st-key-scout_answer,
     [data-baseweb="tab-panel"], .scout-track--arrived .scout-meeple { animation: none !important; }
     [class*="st-key-scout_card_"], [class*="st-key-scout_card_"]:hover,
@@ -731,9 +754,24 @@ def guard_summary(result):
     return chips
 
 
-def render_guard_summary(result):
+def render_guard_summary(result, miss=False):
     chips = "".join(f'<span class="{css}">{escape(label)}</span>' for label, css in guard_summary(result))
-    st.html(f'<div class="scout-guard" aria-label="ProofAgent checks"><b>🛡️ ProofAgent</b>{chips}</div>')
+    css = "scout-guard scout-guard--miss" if miss else "scout-guard"
+    st.html(f'<div class="{css}" aria-label="ProofAgent checks"><b>🛡️ ProofAgent</b>{chips}</div>')
+
+
+CONFETTI_COLORS = ("#a94723", "#f6d994", "#5f7a52", "#e57738", "#19362b", "#fff4d9")
+
+
+def render_confetti():
+    """One CSS confetti burst over the results; positions are fixed so reruns look the same."""
+    pieces = []
+    for n in range(28):
+        style = (f"--left:{(n * 37) % 100}%;--delay:{(n % 7) * 0.09:.2f}s;--color:{CONFETTI_COLORS[n % 6]};"
+                 f"--size:{10 + (n * 5) % 9}px;--drift:{((n * 53) % 120) - 60}px;--spin:{(n * 97) % 720 - 360}deg;"
+                 f"--round:{'50%' if n % 3 == 0 else '2px'}")
+        pieces.append(f'<i style="{style}"></i>')
+    st.html(f'<div class="scout-confetti" aria-hidden="true">{"".join(pieces)}</div>')
 
 
 def answer_picks(result):
@@ -781,9 +819,12 @@ def render_trace(result):
 
 
 def render_live_results(result):
-    play_sound_effect(st.session_state.pop("sfx", None))
+    outcome = st.session_state.pop("sfx", None)
+    play_sound_effect(outcome)
     st.subheader("Search results")
-    render_guard_summary(result)
+    if outcome == "success":
+        render_confetti()
+    render_guard_summary(result, miss=outcome == "failure")
     rows = comparison_rows(result)
     cited = [cite["doc_id"] for cite in result.get("citations", [])]
     top_rows = sorted((row for row in rows if row["Selected"]),
