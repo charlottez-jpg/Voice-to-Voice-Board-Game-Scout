@@ -68,15 +68,55 @@ def spoken_summary(result):
         return result["answer"]
     if not result.get("critique",{}).get("passed") or not result.get("citations"):
         return "I could not verify a match. Please review the explanation on screen or refine your request."
-    if result.get("intent",{}).get("current_requested"):
-        return ("Here are provisional catalog candidates. Current prices and stock still need verification. "
-                "Details and sources are on screen.")
-    doc_id=result["citations"][0]["doc_id"]
-    row=next((r for r in result.get("private",{}).get("results",[]) if r["doc_id"]==doc_id),None)
-    if row is None:
+    rows={r["doc_id"]:r for r in result.get("private",{}).get("results",[])}
+    picks=[rows[c["doc_id"]] for c in result["citations"] if c["doc_id"] in rows]
+    if not picks:
         return "Please review the supported recommendations and their sources on screen."
-    name=" ".join(row["title"].split()[:8])
-    return f"My catalog pick is {name}. Prices are historical. Check the screen for evidence and sources."
+    top=picks[0]
+    name=" ".join(top["title"].split()[:8])
+    price=_spoken_price(top.get("price"))
+    if result.get("intent",{}).get("current_requested"):
+        found=f"I found {name} in the 2020 catalog" + (f" at {price}." if price else ".")
+        return _fit_words([found,"Current prices and stock still need verification.",
+                           "Live leads and sources are on screen."],
+                          optional=[2])
+    # Every spoken fact comes from the cited catalog row; optional parts are dropped to fit 32 words.
+    facts=[]
+    if price:
+        facts.append(f"{price} in the 2020 catalog")
+    lo,hi=top.get("min_players"),top.get("max_players")
+    if lo is not None and hi is not None:
+        facts.append(f"for {int(lo)} players" if lo==hi else f"for {int(lo)} to {int(hi)} players")
+    if top.get("cooperative_supported") is True:
+        facts.append("cooperative")
+    count=len(picks)
+    while True:
+        parts=[f"I found {count} {'match' if count==1 else 'matches'}.",
+               f"Top pick: {name}" + (", " + ", ".join(facts) if facts else "") + ".",
+               "Sources are on screen.",
+               "Want the cheapest or the best match?" if count>1 else ""]
+        text=_fit_words(parts,optional=[3,0],truncate=not facts)
+        if text:
+            return text
+        facts.pop()
+
+def _spoken_price(value):
+    if value is None:
+        return None
+    return f"${value:.0f}" if float(value).is_integer() else f"${value:.2f}"
+
+def _fit_words(parts,optional,limit=32,truncate=True):
+    """Drop optional sentences until the summary fits; None means it still does not fit."""
+    parts=list(parts)
+    text=lambda: " ".join(p for p in parts if p)
+    for index in optional:
+        if len(text().split())<=limit:
+            break
+        parts[index]=""
+    words=text().split()
+    if len(words)<=limit:
+        return text()
+    return " ".join(words[:limit]) if truncate else None
 
 def synthesize(text,client=None):
     if not isinstance(text,str) or not text.strip() or len(text.split())>32:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from base64 import b64encode
 from html import escape
 from pathlib import Path
@@ -14,9 +15,10 @@ import streamlit as st
 
 from graph_workflow import catalog_game_title, run_assistant
 from voice_helpers import comparison_rows, retailer_link, safe_url, synthesize, transcribe
+from themes import DEFAULT_THEME, THEMES
 
 ROOT = Path(os.getenv("BOARD_GAMES_ROOT", Path(__file__).resolve().parent))
-RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request", "search_progress")
+RESULT_KEYS = ("result", "speech", "speech_error", "submitted_request", "search_progress", "sfx")
 PHOTO_HOSTS = {"images-na.ssl-images-amazon.com", "m.media-amazon.com"}
 REPORTS = {
     "Fixed scenario results": "fixed_shopping_checks.json",
@@ -27,6 +29,17 @@ REPORTS = {
     "LangGraph regression": "langgraph_regression.json",
     "Voice UI checks": "voice_ui_checks.json",
 }
+
+PRICE_COLUMN = "Catalog price (Jan 2020, USD)"
+GUARD_ALLOWED = {"ALLOW", "ALLOW_MASKED"}
+GUARD_GROUPS = {
+    "Input": ("check_user_message",),
+    "Tools": ("check_tool_call", "check_tool_result"),
+    "Reply": ("check_reply",),
+}
+ANSWER_LINE = re.compile(r'^(?P<title>.+?) — January 2020 catalog price: (?P<price>.+?)\. '
+                         r'Evidence: "(?P<quote>.*)" \[(?P<doc_id>[^\]]+)\]$', re.S)
+SFX = {"success": "sfx-success.wav", "failure": "sfx-failure.wav"}
 
 QUICK_QUERIES = {
     "Two-player co-op": "Find a cooperative game for two players with a catalog price under $30.",
@@ -169,6 +182,121 @@ STYLE = """
     .scout-track .scout-token, .scout-track .scout-meeple { animation: none; }
 }
 .scout-track-status { color: #f9eacb; margin: .68rem 0 0; font-size: .9rem; }
+
+/* Motion: title reveal, staggered results, hover lift, springy chips. */
+@keyframes scout-rise { from { opacity: 0; transform: translateY(42px) scale(.96); } }
+@keyframes scout-slide { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes scout-sheen { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes scout-shake {
+    0%, 100% { transform: none; } 15%, 55% { transform: translateX(-10px); } 35%, 75% { transform: translateX(10px); }
+}
+@keyframes scout-fall {
+    0% { opacity: 0; transform: translate(0, -30px) rotate(0); }
+    10% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--drift), 520px) rotate(var(--spin)); }
+}
+@keyframes scout-fade { from { opacity: 0; } }
+@keyframes scout-pop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes scout-letter {
+    from { opacity: 0; transform: translateY(.45em) rotate(4deg); filter: blur(6px); }
+}
+@keyframes scout-land {
+    0% { transform: translateY(-6px) scaleY(1.05); } 55% { transform: translateY(0) scale(1.12, .86); }
+    100% { transform: none; }
+}
+.scout-word { display: inline-block; white-space: nowrap; }
+.scout-letter {
+    display: inline-block;
+    animation: scout-letter .85s cubic-bezier(.2,.75,.2,1) both;
+    animation-delay: calc(var(--i) * 70ms);
+}
+.scout-hero-copy p { animation: scout-rise .9s 1.1s cubic-bezier(.2,.75,.2,1) both; }
+.scout-hero-art img { animation: scout-fade 1.1s ease both; }
+.scout-guard { animation: scout-slide .7s cubic-bezier(.2,.75,.2,1) both; overflow: hidden; position: relative; }
+.scout-guard::after {
+    animation: scout-sheen 1.1s .55s ease-in-out both; background: linear-gradient(100deg, transparent,
+    #fff4d955, transparent); content: ""; inset: 0; pointer-events: none; position: absolute; width: 35%;
+}
+.scout-guard--miss { animation: scout-slide .7s cubic-bezier(.2,.75,.2,1) both, scout-shake .55s .75s ease both; }
+.scout-guard span { animation: scout-pop .5s cubic-bezier(.34,1.56,.64,1) both; }
+.scout-guard span:nth-of-type(1) { animation-delay: .45s; }
+.scout-guard span:nth-of-type(2) { animation-delay: .7s; }
+.scout-guard span:nth-of-type(3) { animation-delay: .95s; }
+.st-key-scout_feature { animation: scout-rise .9s .5s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"] { animation: scout-rise .9s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(1) { animation-delay: .75s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(2) { animation-delay: .95s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(3) { animation-delay: 1.15s; }
+.st-key-scout_answer { animation: scout-rise .9s 1.1s cubic-bezier(.2,.75,.2,1) both; }
+.scout-confetti { height: 0; overflow: visible; pointer-events: none; position: relative; z-index: 20; }
+.scout-confetti i {
+    animation: scout-fall 2.6s var(--delay) cubic-bezier(.25,.6,.45,1) both; background: var(--color);
+    border-radius: var(--round); height: var(--size); left: var(--left); position: absolute; top: 0;
+    width: calc(var(--size) * .7);
+}
+[data-testid="stTabPanel"] { animation: scout-fade .32s ease both; }
+[class*="st-key-scout_card_"] {
+    transition: transform .28s cubic-bezier(.2,.75,.2,1), box-shadow .28s ease;
+}
+[class*="st-key-scout_card_"]:hover { transform: translateY(-8px); box-shadow: 0 18px 36px #3d2a1433; }
+.scout-cover img { transition: transform .45s cubic-bezier(.2,.75,.2,1); }
+[class*="st-key-scout_card_"]:hover .scout-cover img { transform: scale(1.07); }
+button, a[data-testid="stBaseLinkButton-secondary"] { transition: transform .12s ease, box-shadow .2s ease; }
+button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active { transform: scale(.97); }
+.scout-track--moving .scout-token, .scout-track--arrived .scout-token {
+    animation-timing-function: cubic-bezier(.34,1.45,.64,1);
+}
+.scout-track--arrived .scout-meeple { animation: scout-land .5s .42s cubic-bezier(.34,1.56,.64,1) both; }
+
+/* Editorial top pick. */
+.st-key-scout_feature .scout-cover { height: 270px; }
+.st-key-scout_feature [data-testid="stText"] { font-size: 1.55rem !important; line-height: 1.15; }
+.st-key-scout_side .scout-cover { height: 120px; }
+.scout-pullquote { margin: .5rem 0 .5rem; padding: 0 0 0 1.7rem; position: relative; }
+.scout-pullquote::before {
+    color: #a94723; content: "“"; font-family: Georgia, serif; font-size: 3.4rem; left: -.15rem;
+    line-height: 1; position: absolute; top: -.35rem;
+}
+.scout-pullquote p {
+    color: #2c2419; font-family: Georgia, "Times New Roman", serif; font-size: 1.28rem; font-style: italic;
+    line-height: 1.35; margin: 0;
+}
+.scout-pullquote cite { color: #7a6a52; display: block; font-size: .78rem; font-style: normal; margin-top: .3rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    .scout-confetti { display: none; }
+    .scout-letter, .scout-hero-copy p, .scout-hero-art img, .scout-guard, .scout-guard span,
+    .scout-guard::after, .scout-guard--miss, .scout-confetti i,
+    .st-key-scout_feature, .st-key-scout_side [class*="st-key-scout_card_"], .st-key-scout_answer,
+    [data-testid="stTabPanel"], .scout-track--arrived .scout-meeple { animation: none !important; }
+    [class*="st-key-scout_card_"], [class*="st-key-scout_card_"]:hover,
+    .scout-cover img, button { transition: none !important; transform: none !important; }
+}
+.st-key-scout_voice {
+    background: #f4ead6; border: 1px dashed #c9b18a; border-radius: 12px; padding: .7rem .85rem .35rem;
+}
+.st-key-scout_sfx { display: none; }
+.scout-cover { position: relative; }
+.scout-cover .scout-rank {
+    background: #19362b; border-radius: 999px; color: #fff4d9; font-size: .74rem; font-weight: 700;
+    left: .6rem; padding: .15rem .6rem; position: absolute; top: .6rem;
+}
+.scout-cover .scout-rank.top { background: #a94723; }
+.scout-docid { color: #6b5d48; font-family: ui-monospace, monospace; font-size: .74rem; overflow-wrap: anywhere; }
+.scout-quote {
+    border-left: 3px solid #a94723; color: #3a3125; font-size: .93rem; margin: .2rem 0 .35rem;
+    padding: .1rem 0 .1rem .7rem;
+}
+.scout-guard {
+    align-items: center; background: #19362b; border-radius: 10px; color: #f9eacb; display: flex;
+    flex-wrap: wrap; font-size: .85rem; gap: .45rem; margin: .2rem 0 .9rem; padding: .55rem .8rem;
+}
+.scout-guard b { margin-right: .2rem; }
+.scout-guard span { background: #3b5745; border-radius: 999px; padding: .15rem .65rem; }
+.scout-guard span.ok::before { content: "✓ "; color: #b9dfa8; }
+.scout-guard span.stop { background: #a94723; }
+.scout-guard span.stop::before { content: "✕ "; }
+.scout-guard span.skip { background: transparent; border: 1px dashed #809675; color: #cfdbca; }
 @media (max-width: 630px) {
     [data-testid="stMainBlockContainer"] { padding: 1.65rem .85rem 3rem; }
     .scout-hero { grid-template-columns: 1fr; min-height: 0; }
@@ -225,34 +353,65 @@ def fetch_catalog_photo(url):
     return bytes(content) if content.startswith(b"\xff\xd8") else None
 
 
-def render_product_cards(rows, products):
-    sources = {row["doc_id"]: row.get("source_url") for row in products}
+def render_card(row, index, *, sources, photos, ranked=False, quote=None, key=None):
+    with st.container(border=True, key=key or f"scout_card_{index}"):
+        photo = fetch_catalog_photo(catalog_photo(row["Document ID"], photos))
+        cover = (
+            f'<img src="data:image/jpeg;base64,{b64encode(photo).decode("ascii")}" '
+            f'alt="{escape(row["Game"], quote=True)} product photo">'
+            if photo else "<span>Photo unavailable</span>"
+        )
+        badge = ""
+        if ranked:
+            badge = ('<span class="scout-rank top">Top pick</span>' if index == 0
+                     else f'<span class="scout-rank">#{index + 1}</span>')
+        st.html(f'<figure class="scout-cover">{badge}{cover}</figure>')
+        st.text(row["Game"])
+        price = row[PRICE_COLUMN]
+        st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
+        players = row["Players"]
+        facts = [f"{players} players" if players != "Unknown" else "Player count unverified"]
+        if row["Cooperative"] == "Supported":
+            facts.append("Cooperative play")
+        st.caption(" · ".join(facts))
+        if quote and quote.strip().casefold() != row["Game"].strip().casefold():
+            st.html(f'<blockquote class="scout-pullquote"><p>{escape(quote)}</p>'
+                    '<cite>From the catalog listing</cite></blockquote>')
+        st.html(f'<span class="scout-docid">{escape(row["Document ID"])}</span>')
+        url = safe_url(sources.get(row["Document ID"]))
+        if url:
+            st.link_button("View listing", url)
+        else:
+            st.button("No listing link", disabled=True, key=f"no_link_{index}_{row['Document ID']}")
+
+
+def card_context(products, ranked=False):
     photo_path = ROOT / "catalog_photos.json"
     photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
+    return dict(sources={row["doc_id"]: row.get("source_url") for row in products}, photos=photos, ranked=ranked)
+
+
+def render_product_cards(rows, products, ranked=False, quotes=None):
+    card = card_context(products, ranked)
     with st.container(key="scout_results"):
-        st.caption("Catalog prices are from January 2020.")
+        st.html('<p class="scout-felt-note scout-hand">Catalog prices are from January 2020.</p>')
+        if ranked and rows:
+            # Editorial layout: the top pick gets a feature card with its evidence as a pull quote.
+            quotes = quotes or {}
+            top, rest = rows[0], rows[1:]
+            feature_column, side_column = st.columns([3, 2], gap="medium") if rest else (st.container(), None)
+            with feature_column, st.container(key="scout_feature"):
+                render_card(top, 0, quote=quotes.get(top["Document ID"]), **card)
+            if rest:
+                with side_column, st.container(key="scout_side"):
+                    for index, row in enumerate(rest, start=1):
+                        render_card(row, index, **card)
+            return
         for offset in range(0, len(rows), 2):
             columns = st.columns(2)
             for index, row in enumerate(rows[offset:offset + 2], start=offset):
-                with columns[index - offset], st.container(border=True, key=f"scout_card_{index}"):
-                    photo = fetch_catalog_photo(catalog_photo(row["Document ID"], photos))
-                    cover = (
-                        f'<img src="data:image/jpeg;base64,{b64encode(photo).decode("ascii")}" '
-                        f'alt="{escape(row["Game"], quote=True)} product photo">'
-                        if photo else "<span>Photo unavailable</span>"
-                    )
-                    st.html(f'<figure class="scout-cover">{cover}</figure>')
-                    st.text(row["Game"])
-                    price = row["Catalog price (Jan 2020, USD)"]
-                    st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
-                    players = row["Players"]
-                    facts = [f"{players} players" if players != "Unknown" else "Player count unverified"]
-                    if row["Cooperative"] == "Supported":
-                        facts.append("Cooperative play")
-                    st.caption(" · ".join(facts))
-                    url = safe_url(sources.get(row["Document ID"]))
-                    if url:
-                        st.link_button("View listing", url)
+                with columns[index - offset]:
+                    render_card(row, index, **card)
 
 
 def render_catalog_sources(rows):
@@ -270,6 +429,16 @@ def render_catalog_sources(rows):
             st.link_button("View catalog listing", url)
     if rows:
         st.caption("Standalone status is unverified where the catalog is missing evidence.")
+
+
+def comparison_table(rows):
+    config = {
+        PRICE_COLUMN: st.column_config.NumberColumn("Price (Jan 2020)", format="$%.2f"),
+        "Document ID": st.column_config.TextColumn("Citation (doc ID)"),
+    }
+    if rows and "Selected" in rows[0]:
+        config["Selected"] = st.column_config.CheckboxColumn("Picked", width="small")
+    st.dataframe(rows, hide_index=True, width="stretch", column_config=config)
 
 
 def render_catalog_preview(container_key="scout_search"):
@@ -322,7 +491,7 @@ def render_catalog_preview(container_key="scout_search"):
     render_product_cards(display_rows, rows)
     compare_tab, sources_tab = st.tabs(["Compare", "Sources"])
     with compare_tab:
-        st.dataframe(display_rows, hide_index=True, width="stretch")
+        comparison_table(display_rows)
     with sources_tab:
         render_catalog_sources(rows)
         st.caption(f'Retrieval ID {result["request_id"]}')
@@ -356,10 +525,12 @@ def render_evaluation():
 
 
 def render_recording():
-    with st.expander("Use your voice"):
-        source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source")
+    with st.container(key="scout_voice"):
+        source = st.radio("Audio source", ["Record", "Upload"], horizontal=True, key="audio_source",
+                          label_visibility="collapsed")
         if source == "Record":
-            chosen = st.audio_input("Record your request", sample_rate=16000, key="recording")
+            chosen = st.audio_input("Record your request", sample_rate=16000, key="recording",
+                                    label_visibility="collapsed")
         else:
             chosen = st.file_uploader("Upload audio", type=["wav", "mp3", "m4a", "ogg", "flac", "webm"],
                                       key="upload")
@@ -401,7 +572,7 @@ def search_track_html(step, visited, previous=None):
              '<span class="scout-meeple"></span></span>')
     return (
         f'<div class="scout-track{motion}"><div class="scout-tiles" role="list" aria-label="Search steps">'
-        f'{"".join(tiles)}{token}</div><p class="scout-track-status" role="status">{SEARCH_STATUS[step]}</p></div>'
+        f'{"".join(tiles)}{token}</div><p class="scout-track-status scout-hand" role="status">{SEARCH_STATUS[step]}</p></div>'
     )
 
 
@@ -411,11 +582,23 @@ def use_example(query):
     st.session_state["query"] = query
 
 
+def tile_head(number, title, note=None):
+    note_html = f"<p>{escape(note)}</p>" if note else ""
+    return (f'<div class="arc-tile-head"><span class="arc-num">{escape(number)}</span>'
+            f'<h3>{escape(title)}</h3>{note_html}</div>')
+
+
 def render_live_search():
-    with st.container(border=True, key="scout_search"):
+    nano_configured = bool(os.getenv("NANO_KEY", "").strip())
+    ask_column, voice_column = st.columns([3, 2], gap="medium")
+    # The voice tile runs first so a transcript can fill the request box in the same run.
+    with voice_column, st.container(key="scout_voice_tile"):
+        st.html(tile_head("02", "Or just say it", "Record or upload. Whisper turns it into text you can edit."))
         render_recording()
+    with ask_column, st.container(key="scout_search"):
+        st.html(tile_head("01", "Ask Scout", "Player count, budget, vibe — say it like you would to a friend."))
         request = st.text_area(
-            "Search board games", key="query", height=92,
+            "Search board games", key="query", height=110, label_visibility="collapsed",
             placeholder="What are you in the mood to play?",
         )
         with st.container(horizontal=True, gap="small"):
@@ -426,32 +609,57 @@ def render_live_search():
             if transcript["segments"]:
                 with st.expander("Transcript timestamps"):
                     st.dataframe(transcript["segments"], hide_index=True)
-        with st.popover("Search options"):
-            spoken = st.toggle("Spoken response", value=True, key="spoken")
-            compare = st.checkbox("Also compare with web sources", key="compare")
-            if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
-                st.caption("Web comparison requires a Brave Search key.")
-            st.button("Clear search", key="clear", on_click=reset_search)
-        st.caption("Search sends your request, retrieved evidence, and reply to ProofAgent for safety checks.")
-        nano_configured = bool(os.getenv("NANO_KEY", "").strip())
+        with st.container(horizontal=True, gap="small", key="scout_actions"):
+            search_clicked = st.button("Find games →", type="primary",
+                                       disabled=not nano_configured or not request.strip(), key="search")
+            with st.popover("Options"):
+                spoken = st.toggle("Spoken response", value=True, key="spoken")
+                st.toggle("Sound effects", value=True, key="sound_effects",
+                          help="A fanfare when Scout finds games, a sad trombone when it can’t.")
+                compare = st.checkbox("Also compare with web sources", key="compare")
+                if compare and not os.getenv("BRAVE_SEARCH_API_KEY"):
+                    st.caption("Web comparison requires a Brave Search key.")
+                st.button("Clear search", key="clear", on_click=reset_search)
+        st.caption("🛡️ Your request, the evidence and the reply are checked by ProofAgent.")
         if not nano_configured:
             st.warning("Configure NANO_KEY to enable protected live recommendations.")
-        search_clicked = st.button("Find games", type="primary",
-                                   disabled=not nano_configured or not request.strip(), key="search")
+    with st.container(key="scout_progress"):
         progress = st.empty()
-        if search_clicked:
-            submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress)
-        elif request.strip() == st.session_state.get("submitted_request"):
-            if saved := st.session_state.get("search_progress"):
-                progress.html(search_track_html(*saved))
-        result = st.session_state.get("result", {})
-        if nano_configured and request.strip() == st.session_state.get("submitted_request"):
-            for index, title in enumerate(result.get("title_suggestions", [])):
-                if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
-                    submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress,
-                                       confirmed_title=title)
-                    st.rerun()
-        return nano_configured
+    if search_clicked:
+        submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress)
+    elif request.strip() == st.session_state.get("submitted_request"):
+        if saved := st.session_state.get("search_progress"):
+            progress.html(search_track_html(*saved))
+    result = st.session_state.get("result", {})
+    if nano_configured and request.strip() == st.session_state.get("submitted_request"):
+        for index, title in enumerate(result.get("title_suggestions", [])):
+            if st.button(f"Confirm {title}", key=f"confirm_title_{index}"):
+                submit_live_search(request.strip(), compare=compare, spoken=spoken, progress=progress,
+                                   confirmed_title=title)
+                st.rerun()
+    return nano_configured
+
+
+def search_outcome(result):
+    """Success when the checked answer cites catalog games; no sound while Scout waits on the user."""
+    if result.get("title_suggestions") or result.get("needs_clarification"):
+        return None
+    return "success" if result.get("citations") else "failure"
+
+
+@st.cache_data(show_spinner=False)
+def sound_effect_bytes(name):
+    path = ROOT / "assets" / SFX[name]
+    return path.read_bytes() if path.is_file() else None
+
+
+def play_sound_effect(name):
+    if not name or not st.session_state.get("sound_effects", True):
+        return
+    data = sound_effect_bytes(name)
+    if data:
+        with st.container(key="scout_sfx"):
+            st.audio(data, format="audio/wav", autoplay=True)
 
 
 def submit_live_search(request, *, compare, spoken, progress, confirmed_title=None):
@@ -480,9 +688,11 @@ def submit_live_search(request, *, compare, spoken, progress, confirmed_title=No
     except Exception:
         progress.empty()
         st.error("The search couldn’t finish. Check your API credentials and try again.")
+        play_sound_effect("failure")
         return
 
     st.session_state["result"] = result
+    st.session_state["sfx"] = search_outcome(result)
     st.session_state["submitted_request"] = request
     if spoken and "spoken_text" in result:
         if not result["spoken_text"]:
@@ -539,29 +749,142 @@ def render_live_sources(result):
         st.info("Web results did not match the catalog title or product ID.")
 
 
+def guard_summary(result):
+    """One chip per ProofAgent checkpoint group: (label, css class)."""
+    decisions = [event for event in result.get("trace", []) if event.get("check")]
+    policy_block = any(event.get("node") == "request_policy" for event in result.get("trace", []))
+    chips = []
+    for group, checks in GUARD_GROUPS.items():
+        group_decisions = [event for event in decisions if event["check"] in checks]
+        denied = [event for event in group_decisions if event.get("status") not in GUARD_ALLOWED]
+        if group == "Input" and policy_block:
+            chips.append(("Input: credential request blocked", "stop"))
+        elif denied:
+            where = denied[0].get("source_tool")
+            chips.append((f"{group}: {denied[0].get('status')}" + (f" on {where}" if where else ""), "stop"))
+        elif group_decisions:
+            masked = sum(event.get("status") == "ALLOW_MASKED" for event in group_decisions)
+            chips.append((f"{group}: {len(group_decisions)} allowed" + (f", {masked} masked" if masked else ""), "ok"))
+        else:
+            chips.append((f"{group}: not reached", "skip"))
+    return chips
+
+
+def render_guard_summary(result, miss=False):
+    chips = "".join(f'<span class="{css}">{escape(label)}</span>' for label, css in guard_summary(result))
+    css = "scout-guard scout-guard--miss" if miss else "scout-guard"
+    st.html(f'<div class="{css}" aria-label="ProofAgent checks"><b>🛡️ ProofAgent</b>{chips}</div>')
+
+
+CONFETTI_COLORS = ("#a94723", "#f6d994", "#5f7a52", "#e57738", "#19362b", "#fff4d9")
+
+
+def render_confetti():
+    """One CSS confetti burst over the results; positions are fixed so reruns look the same."""
+    pieces = []
+    for n in range(28):
+        style = (f"--left:{(n * 37) % 100}%;--delay:{(n % 7) * 0.09:.2f}s;--color:{CONFETTI_COLORS[n % 6]};"
+                 f"--size:{10 + (n * 5) % 9}px;--drift:{((n * 53) % 120) - 60}px;--spin:{(n * 97) % 720 - 360}deg;"
+                 f"--round:{'50%' if n % 3 == 0 else '2px'}")
+        pieces.append(f'<i style="{style}"></i>')
+    st.html(f'<div class="scout-confetti" aria-hidden="true">{"".join(pieces)}</div>')
+
+
+def answer_picks(result):
+    """Split the ProofAgent-checked answer into cited picks and uncited notes."""
+    cited = {cite["doc_id"] for cite in result.get("citations", [])}
+    picks, notes = [], []
+    for part in result.get("answer", "").split("\n\n"):
+        match = ANSWER_LINE.match(part.strip())
+        if match and match["doc_id"] in cited:
+            picks.append(match.groupdict())
+        elif part.strip():
+            notes.append(part.strip())
+    return picks, notes
+
+
+def render_answer(result):
+    picks, notes = answer_picks(result)
+    if not picks:
+        st.write(result["answer"])
+        return
+    for number, pick in enumerate(picks, start=1):
+        st.markdown(f"**{number}. {pick['title']}** — {pick['price']} (January 2020 catalog)")
+        st.html(f'<div class="scout-quote">“{escape(pick["quote"])}”</div>'
+                f'<span class="scout-docid">Cited: {escape(pick["doc_id"])}</span>')
+    for note in notes:
+        st.caption(note)
+
+
+def render_trace(result):
+    events = []
+    for event in result["trace"]:
+        detail = ""
+        if event.get("arguments"):
+            detail = json.dumps({k: v for k, v in event["arguments"].items() if v not in (None, False)},
+                                ensure_ascii=False)
+        elif event.get("source_tool"):
+            detail = f"on {event['source_tool']}"
+        count = event.get("count")
+        events.append({"Time (UTC)": (event.get("timestamp") or "")[11:23], "Node": event.get("node") or "proofagent",
+                       "Check": event.get("check") or "", "Tool": event.get("tool") or "",
+                       "Results": "" if count is None else str(count),
+                       "Status": event.get("status") or "ok", "Detail": detail})
+    st.caption("Rows with a check are ProofAgent Nano MCP decisions.")
+    st.dataframe(events, hide_index=True, width="stretch")
+
+
+RESULT_HEADLINES = {
+    "success": ("Your table <em>is set.</em>", "January 2020 catalog prices · every pick is cited"),
+    "failure": ("<em>No dice.</em>", "Scout couldn’t verify a match this time — here’s why"),
+    None: ("One more <em>thing…</em>", "Scout needs a quick answer before dealing the cards"),
+}
+
+
+def render_results_head(state, shake=False):
+    headline, note = RESULT_HEADLINES[state]
+    css = "arc-results-head arc-results-head--miss" if shake else "arc-results-head"
+    st.html(f'<section class="{css}"><span class="arc-kicker">Results</span><h2>{headline}</h2>'
+            f'<p>{escape(note)}</p></section>')
+
+
 def render_live_results(result):
-    st.subheader("Search results")
+    outcome = st.session_state.pop("sfx", None)
+    play_sound_effect(outcome)
+    if outcome == "success":
+        render_confetti()
+    render_results_head(search_outcome(result), shake=outcome == "failure")
     rows = comparison_rows(result)
-    top_rows = [row for row in rows if row["Selected"]]
+    cited = [cite["doc_id"] for cite in result.get("citations", [])]
+    top_rows = sorted((row for row in rows if row["Selected"]),
+                      key=lambda row: cited.index(row["Document ID"]) if row["Document ID"] in cited else len(cited))
     if top_rows:
-        render_product_cards(top_rows, result.get("private", {}).get("results", []))
+        quotes = {pick["doc_id"]: pick["quote"] for pick in answer_picks(result)[0]}
+        card = card_context(result.get("private", {}).get("results", []), ranked=True)
+        feature_column, side_column = st.columns([3, 2], gap="medium")
+        with feature_column, st.container(key="scout_feature"):
+            render_card(top_rows[0], 0, quote=quotes.get(top_rows[0]["Document ID"]), **card)
+        with side_column, st.container(key="scout_side"):
+            render_guard_summary(result, miss=outcome == "failure")
+            for index, row in enumerate(top_rows[1:], start=1):
+                render_card(row, index, **card)
+    else:
+        render_guard_summary(result, miss=outcome == "failure")
 
     with st.container(border=True, key="scout_answer"):
-        st.markdown("**Scout’s recommendation**")
-        st.write(result["answer"])
-        if st.session_state.get("speech_error"):
-            st.warning(st.session_state["speech_error"])
+        st.html(tile_head("✦", "Scout’s recommendation"))
         if st.session_state.get("speech"):
             speech = st.session_state["speech"]
             st.audio(speech["audio"], format="audio/wav")
-            st.caption(f"AI-generated voice · {speech['duration']:.1f} seconds")
-            with st.expander("Spoken summary"):
-                st.write(speech["text"])
+            st.caption(f"🔊 “{speech['text']}” · AI-generated voice, {speech['duration']:.1f} s")
+        elif st.session_state.get("speech_error"):
+            st.warning(st.session_state["speech_error"])
+        render_answer(result)
 
     compare_tab, sources_tab, trace_tab = st.tabs(["Compare", "Sources", "Agent trace"])
     with compare_tab:
         if rows:
-            st.dataframe(rows, hide_index=True, width="stretch")
+            comparison_table(rows)
         elif not result.get("title_suggestions"):
             st.caption("No catalog candidates to compare.")
         if result.get("plan", {}).get("use_web") and not result.get("title_suggestions"):
@@ -579,13 +902,28 @@ def render_live_results(result):
     with sources_tab:
         render_live_sources(result)
     with trace_tab:
-        events = [{k: e.get(k) for k in ("node", "check", "tool", "source_tool", "status", "count", "timestamp")}
-                  for e in result["trace"]]
-        st.dataframe(events, hide_index=True, width="stretch")
+        render_trace(result)
         with st.expander("Run details"):
             st.json({key: result.get(key) for key in ("intent", "plan", "critique", "run_id")})
         st.download_button("Download run report", json.dumps(result, indent=2),
                            file_name="board_game_run.json", mime="application/json", key="download")
+
+
+ROTATING_WORDS = ("co-op night", "two-player duel", "party game", "family night")
+MARQUEE_ITEMS = ("🎙 Speak it", "📚 Catalog RAG", "🔌 MCP tools", "🛡 ProofAgent checked", "🔊 Spoken reply",
+                 "🎲 Cited picks")
+
+
+def marquee_html(items, css):
+    run = "".join(f"<span>{escape(item)}</span><i>✦</i>" for item in items)
+    # Two identical runs let the track loop seamlessly at -50%.
+    return f'<div class="{css}" aria-hidden="true"><div class="arc-marquee-track">{run}{run}</div></div>'
+
+
+def ring_letters(text):
+    """Place each character around a circle for the spinning badge."""
+    step = 360 / len(text)
+    return "".join(f'<span style="--a:{index * step:.2f}deg">{escape(char)}</span>' for index, char in enumerate(text))
 
 
 def render_hero():
@@ -593,16 +931,29 @@ def render_hero():
     image = ""
     if artwork.is_file():
         encoded = b64encode(artwork.read_bytes()).decode("ascii")
-        image = f'<img src="data:image/webp;base64,{encoded}" alt="">'
+        image = f'<img src="data:image/webp;base64,{encoded}" alt="Board game pieces on a table">'
+    words = "".join(f"<span>{escape(word)}</span>" for word in (*ROTATING_WORDS, ROTATING_WORDS[0]))
+    ring = "SPEAK ✦ SEARCH ✦ CHECK ✦ PLAY ✦ "
     st.html(
-        '<header class="scout-hero"><div class="scout-hero-copy">'
-        '<h1>Board Game Scout</h1><p>Say what you want to play. Scout finds games for your table.</p>'
-        f'</div><figure class="scout-hero-art" aria-hidden="true">{image}</figure></header>'
+        '<nav class="arc-nav"><span class="arc-logo"><span class="arc-logo-dot"></span>Board Game Scout</span>'
+        '<span class="arc-nav-tags"><span>Voice</span><span>RAG</span><span>MCP</span><span>ProofAgent</span></span></nav>'
+        '<header class="arc-hero"><div class="arc-hero-copy">'
+        '<span class="arc-kicker">Voice-to-voice game finder</span>'
+        f'<h1 aria-label="Find your next game night"><span class="arc-line">Find your</span>'
+        f'<span class="arc-line">next <span class="arc-rotator"><span class="arc-rotator-track">{words}</span></span></span></h1>'
+        '<p>Say what you want to play. Scout searches the catalog, checks every claim with ProofAgent, '
+        'and answers out loud.</p><span class="arc-cta">↓ Say it or type it</span></div>'
+        f'<div class="arc-hero-art"><figure class="arc-tilt">{image}</figure>'
+        f'<div class="arc-badge"><span class="arc-ring" aria-hidden="true">{ring_letters(ring)}</span>'
+        '<span class="scout-meeple"></span></div><span class="arc-die"></span></div></header>'
+        + marquee_html(MARQUEE_ITEMS, "arc-marquee")
     )
 
 
 st.set_page_config(page_title="Board Game Scout", layout="wide")
 st.markdown(STYLE, unsafe_allow_html=True)
+theme = st.query_params.get("theme") or os.getenv("SCOUT_THEME", DEFAULT_THEME)
+st.markdown(f"<style>{THEMES.get(theme, THEMES[DEFAULT_THEME])}</style>", unsafe_allow_html=True)
 render_hero()
 
 live_ready = os.getenv("BOARD_GAMES_LIVE_ENABLED") != "0" and bool(os.getenv("OPENAI_API_KEY"))
@@ -618,3 +969,5 @@ else:
     render_catalog_preview()
 
 render_evaluation()
+st.html(marquee_html(("LangGraph", "FAISS RAG", "MCP server", "ProofAgent Nano", "Whisper", "TTS", "Streamlit"),
+                     "arc-footer"))
