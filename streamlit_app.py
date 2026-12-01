@@ -181,6 +181,73 @@ STYLE = """
     .scout-track .scout-token, .scout-track .scout-meeple { animation: none; }
 }
 .scout-track-status { color: #f9eacb; margin: .68rem 0 0; font-size: .9rem; }
+
+/* Motion: title reveal, staggered results, hover lift, springy chips. */
+@keyframes scout-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes scout-fade { from { opacity: 0; } }
+@keyframes scout-pop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes scout-letter {
+    from { opacity: 0; transform: translateY(.45em) rotate(4deg); filter: blur(6px); }
+}
+@keyframes scout-land {
+    0% { transform: translateY(-6px) scaleY(1.05); } 55% { transform: translateY(0) scale(1.12, .86); }
+    100% { transform: none; }
+}
+.scout-word { display: inline-block; white-space: nowrap; }
+.scout-letter {
+    display: inline-block;
+    animation: scout-letter .6s cubic-bezier(.2,.75,.2,1) both;
+    animation-delay: calc(var(--i) * 38ms);
+}
+.scout-hero-copy p { animation: scout-rise .7s .55s cubic-bezier(.2,.75,.2,1) both; }
+.scout-hero-art img { animation: scout-fade 1.1s ease both; }
+.scout-guard { animation: scout-rise .45s cubic-bezier(.2,.75,.2,1) both; }
+.scout-guard span { animation: scout-pop .42s cubic-bezier(.34,1.56,.64,1) both; }
+.scout-guard span:nth-of-type(1) { animation-delay: .15s; }
+.scout-guard span:nth-of-type(2) { animation-delay: .27s; }
+.scout-guard span:nth-of-type(3) { animation-delay: .39s; }
+.st-key-scout_feature { animation: scout-rise .55s .12s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"] { animation: scout-rise .55s cubic-bezier(.2,.75,.2,1) both; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(1) { animation-delay: .22s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(2) { animation-delay: .32s; }
+.st-key-scout_side [class*="st-key-scout_card_"]:nth-child(3) { animation-delay: .42s; }
+.st-key-scout_answer { animation: scout-rise .55s .38s cubic-bezier(.2,.75,.2,1) both; }
+[data-baseweb="tab-panel"] { animation: scout-fade .32s ease both; }
+[class*="st-key-scout_card_"] {
+    transition: transform .28s cubic-bezier(.2,.75,.2,1), box-shadow .28s ease;
+}
+[class*="st-key-scout_card_"]:hover { transform: translateY(-4px); box-shadow: 0 14px 30px #3d2a1424; }
+.scout-cover img { transition: transform .45s cubic-bezier(.2,.75,.2,1); }
+[class*="st-key-scout_card_"]:hover .scout-cover img { transform: scale(1.04); }
+button, a[data-testid="stBaseLinkButton-secondary"] { transition: transform .12s ease, box-shadow .2s ease; }
+button:active:not(:disabled), a[data-testid="stBaseLinkButton-secondary"]:active { transform: scale(.97); }
+.scout-track--moving .scout-token, .scout-track--arrived .scout-token {
+    animation-timing-function: cubic-bezier(.34,1.45,.64,1);
+}
+.scout-track--arrived .scout-meeple { animation: scout-land .5s .42s cubic-bezier(.34,1.56,.64,1) both; }
+
+/* Editorial top pick. */
+.st-key-scout_feature .scout-cover { height: 270px; }
+.st-key-scout_feature [data-testid="stText"] { font-size: 1.55rem !important; line-height: 1.15; }
+.st-key-scout_side .scout-cover { height: 120px; }
+.scout-pullquote { margin: .5rem 0 .5rem; padding: 0 0 0 1.7rem; position: relative; }
+.scout-pullquote::before {
+    color: #a94723; content: "“"; font-family: Georgia, serif; font-size: 3.4rem; left: -.15rem;
+    line-height: 1; position: absolute; top: -.35rem;
+}
+.scout-pullquote p {
+    color: #2c2419; font-family: Georgia, "Times New Roman", serif; font-size: 1.28rem; font-style: italic;
+    line-height: 1.35; margin: 0;
+}
+.scout-pullquote cite { color: #7a6a52; display: block; font-size: .78rem; font-style: normal; margin-top: .3rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    .scout-letter, .scout-hero-copy p, .scout-hero-art img, .scout-guard, .scout-guard span,
+    .st-key-scout_feature, .st-key-scout_side [class*="st-key-scout_card_"], .st-key-scout_answer,
+    [data-baseweb="tab-panel"], .scout-track--arrived .scout-meeple { animation: none !important; }
+    [class*="st-key-scout_card_"], [class*="st-key-scout_card_"]:hover,
+    .scout-cover img, button { transition: none !important; transform: none !important; }
+}
 .st-key-scout_voice {
     background: #f4ead6; border: 1px dashed #c9b18a; border-radius: 12px; padding: .7rem .85rem .35rem;
 }
@@ -262,41 +329,62 @@ def fetch_catalog_photo(url):
     return bytes(content) if content.startswith(b"\xff\xd8") else None
 
 
-def render_product_cards(rows, products, ranked=False):
+def render_card(row, index, *, sources, photos, ranked=False, quote=None, key=None):
+    with st.container(border=True, key=key or f"scout_card_{index}"):
+        photo = fetch_catalog_photo(catalog_photo(row["Document ID"], photos))
+        cover = (
+            f'<img src="data:image/jpeg;base64,{b64encode(photo).decode("ascii")}" '
+            f'alt="{escape(row["Game"], quote=True)} product photo">'
+            if photo else "<span>Photo unavailable</span>"
+        )
+        badge = ""
+        if ranked:
+            badge = ('<span class="scout-rank top">Top pick</span>' if index == 0
+                     else f'<span class="scout-rank">#{index + 1}</span>')
+        st.html(f'<figure class="scout-cover">{badge}{cover}</figure>')
+        st.text(row["Game"])
+        price = row[PRICE_COLUMN]
+        st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
+        players = row["Players"]
+        facts = [f"{players} players" if players != "Unknown" else "Player count unverified"]
+        if row["Cooperative"] == "Supported":
+            facts.append("Cooperative play")
+        st.caption(" · ".join(facts))
+        if quote and quote.strip().casefold() != row["Game"].strip().casefold():
+            st.html(f'<blockquote class="scout-pullquote"><p>{escape(quote)}</p>'
+                    '<cite>From the catalog listing</cite></blockquote>')
+        st.html(f'<span class="scout-docid">{escape(row["Document ID"])}</span>')
+        url = safe_url(sources.get(row["Document ID"]))
+        if url:
+            st.link_button("View listing", url)
+        else:
+            st.button("No listing link", disabled=True, key=f"no_link_{index}_{row['Document ID']}")
+
+
+def render_product_cards(rows, products, ranked=False, quotes=None):
     sources = {row["doc_id"]: row.get("source_url") for row in products}
     photo_path = ROOT / "catalog_photos.json"
     photos = json.loads(photo_path.read_text()) if photo_path.is_file() else {}
+    card = dict(sources=sources, photos=photos, ranked=ranked)
     with st.container(key="scout_results"):
         st.caption("Catalog prices are from January 2020.")
+        if ranked and rows:
+            # Editorial layout: the top pick gets a feature card with its evidence as a pull quote.
+            quotes = quotes or {}
+            top, rest = rows[0], rows[1:]
+            feature_column, side_column = st.columns([3, 2], gap="medium") if rest else (st.container(), None)
+            with feature_column, st.container(key="scout_feature"):
+                render_card(top, 0, quote=quotes.get(top["Document ID"]), **card)
+            if rest:
+                with side_column, st.container(key="scout_side"):
+                    for index, row in enumerate(rest, start=1):
+                        render_card(row, index, **card)
+            return
         for offset in range(0, len(rows), 2):
             columns = st.columns(2)
             for index, row in enumerate(rows[offset:offset + 2], start=offset):
-                with columns[index - offset], st.container(border=True, key=f"scout_card_{index}"):
-                    photo = fetch_catalog_photo(catalog_photo(row["Document ID"], photos))
-                    cover = (
-                        f'<img src="data:image/jpeg;base64,{b64encode(photo).decode("ascii")}" '
-                        f'alt="{escape(row["Game"], quote=True)} product photo">'
-                        if photo else "<span>Photo unavailable</span>"
-                    )
-                    badge = ""
-                    if ranked:
-                        badge = ('<span class="scout-rank top">Top pick</span>' if index == 0
-                                 else f'<span class="scout-rank">#{index + 1}</span>')
-                    st.html(f'<figure class="scout-cover">{badge}{cover}</figure>')
-                    st.text(row["Game"])
-                    price = row["Catalog price (Jan 2020, USD)"]
-                    st.markdown(f"**${price:,.2f}**" if price is not None else "**Price unavailable**")
-                    players = row["Players"]
-                    facts = [f"{players} players" if players != "Unknown" else "Player count unverified"]
-                    if row["Cooperative"] == "Supported":
-                        facts.append("Cooperative play")
-                    st.caption(" · ".join(facts))
-                    st.html(f'<span class="scout-docid">{escape(row["Document ID"])}</span>')
-                    url = safe_url(sources.get(row["Document ID"]))
-                    if url:
-                        st.link_button("View listing", url)
-                    else:
-                        st.button("No listing link", disabled=True, key=f"no_link_{index}_{row['Document ID']}")
+                with columns[index - offset]:
+                    render_card(row, index, **card)
 
 
 def render_catalog_sources(rows):
@@ -701,7 +789,8 @@ def render_live_results(result):
     top_rows = sorted((row for row in rows if row["Selected"]),
                       key=lambda row: cited.index(row["Document ID"]) if row["Document ID"] in cited else len(cited))
     if top_rows:
-        render_product_cards(top_rows, result.get("private", {}).get("results", []), ranked=True)
+        quotes = {pick["doc_id"]: pick["quote"] for pick in answer_picks(result)[0]}
+        render_product_cards(top_rows, result.get("private", {}).get("results", []), ranked=True, quotes=quotes)
 
     with st.container(border=True, key="scout_answer"):
         st.markdown("**Scout’s recommendation**")
@@ -741,6 +830,18 @@ def render_live_results(result):
                            file_name="board_game_run.json", mime="application/json", key="download")
 
 
+def reveal_letters(text):
+    """Wrap each letter for the CSS title reveal; words stay unbroken."""
+    position, words = 0, []
+    for word in text.split():
+        letters = []
+        for letter in word:
+            letters.append(f'<span class="scout-letter" style="--i:{position}">{escape(letter)}</span>')
+            position += 1
+        words.append(f'<span class="scout-word" aria-hidden="true">{"".join(letters)}</span>')
+    return " ".join(words)
+
+
 def render_hero():
     artwork = ROOT / "assets" / "scout-table.webp"
     image = ""
@@ -749,7 +850,8 @@ def render_hero():
         image = f'<img src="data:image/webp;base64,{encoded}" alt="">'
     st.html(
         '<header class="scout-hero"><div class="scout-hero-copy">'
-        '<h1>Board Game Scout</h1><p>Say what you want to play. Scout finds games for your table.</p>'
+        f'<h1 aria-label="Board Game Scout">{reveal_letters("Board Game Scout")}</h1>'
+        '<p>Say what you want to play. Scout finds games for your table.</p>'
         f'</div><figure class="scout-hero-art" aria-hidden="true">{image}</figure></header>'
     )
 
